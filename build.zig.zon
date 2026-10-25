@@ -2,15 +2,19 @@
     .name = .zgsld_agetty,
     .version = "0.1.0",
     .fingerprint = 0x3f6292002f359dc6, // Changing this has security and trust implications.
-    .minimum_zig_version = "0.15.2",
+    .minimum_zig_version = "0.17.0",
     .dependencies = .{
-        .clap = .{
-            .url = "git+https://github.com/Hejsil/zig-clap#fc1e5cc3f6d9d3001112385ee6256d694e959d2f",
-            .hash = "clap-0.11.0-oBajB7foAQC3Iyn4IVCkUdYaOVVng5IZkSncySTjNig1",
+        .translate_c = .{
+            .url = "git+https://codeberg.org/ziglang/translate-c?ref=2.0.1#4f5ad374e50d1a98d3da79fa5d3bda9949103bf7",
+            .hash = "translate_c-2.0.1-Q_BUWmpOBwCIhy--up1q6cl3OlIQE86iJU8R-bZ01aPj",
         },
         .zgsld = .{
-            .url = "git+https://github.com/AshAmetrine/zgsld#94d22a03b306bbf5be0723f2a97388aea2881f5e",
-            .hash = "zgsld-0.1.0-Q_79ak3rAQBv0IEPEzBcY0yKm0L8gQLdSrmY8GmIKNCi",
+            .url = "git+https://github.com/AshAmetrine/zgsld#966775c8904a132c246c4acc0bf00d95154b76df",
+            .hash = "zgsld-0.1.0-Q_79atLKAQCGVxTVe0DG2lWZc_YZv6CZmUYYaBrgPOyN",
+        },
+        .clap = .{
+            .url = "git+https://github.com/Hejsil/zig-clap#05faf3905e8548f5cc269a8836e154065e70128d",
+            .hash = "clap-0.12.0-oBajB4XpAQCF1WRKnD5KOKPsnwwT_NNdAJ7Ww3irYJac",
         },
     },
     .paths = .{

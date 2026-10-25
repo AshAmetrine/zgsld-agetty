@@ -1,9 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
-const c = @cImport({
-    @cInclude("time.h");
-    @cInclude("sys/utsname.h");
-});
+const c = @import("c");
 
 extern "c" fn ttyname_r(fd: std.posix.fd_t, buf: [*]u8, buflen: usize) c_int;
 
@@ -221,7 +218,7 @@ fn formatTime(buf: []u8, fmt: [:0]const u8) FormatTimeError![]const u8 {
 
 fn resolveTtyName(buf: []u8) ![]const u8 {
     const rc = ttyname_r(std.posix.STDIN_FILENO, buf.ptr, buf.len);
-    if (rc != 0) return std.posix.unexpectedErrno(@enumFromInt(rc));
+    if (rc != 0) return std.posix.unexpectedErrno(@fromBackingInt(@intCast(rc)));
 
     const tty_path = std.mem.sliceTo(buf, 0);
     var offset: usize = 0;

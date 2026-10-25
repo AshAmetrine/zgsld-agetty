@@ -8,8 +8,6 @@ const Greeter = greeter_mod.Greeter;
 const XdgSessionType = greeter_mod.XdgSessionType;
 const clap = @import("clap");
 
-pub const std_options: std.Options = .{ .logFn = zgsld_mod.logFn };
-
 const log = std.log.scoped(.zgsld_agetty);
 
 pub fn main(init: std.process.Init) !void {
@@ -23,8 +21,6 @@ pub fn main(init: std.process.Init) !void {
             return;
         }
     }
-
-    zgsld_mod.initZgsldLog(init.environ_map);
 
     const zgsld = Zgsld.init(.{
         .process = .fromInit(init),

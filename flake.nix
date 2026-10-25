@@ -3,25 +3,63 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    zig.url = "github:mitchellh/zig-overlay";
-    zig.inputs.nixpkgs.follows = "nixpkgs";
+
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    zig-overlay = {
+      url = "github:mitchellh/zig-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    zls-flake = {
+      url = "github:zigtools/zls/0.17.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
-    { self, nixpkgs, ... } @ inputs:
+    {
+      self,
+      nixpkgs,
+      treefmt-nix,
+      zig-overlay,
+      zls-flake,
+      ...
+    }:
     let
       inherit (nixpkgs) lib;
       forAllSystems = lib.genAttrs lib.systems.flakeExposed;
-      overlays = [ inputs.zig.overlays.default ];
-    in
-    {
-      formatter = forAllSystems (
+      overlay =
+        final: prev:
+        let
+          system = prev.stdenv.hostPlatform.system;
+        in
+        {
+          zls = zls-flake.packages.${system}.zls;
+          zig = zig-overlay.packages.${system}."0.17.0";
+        };
+      overlays = [ overlay ];
+      treefmtFor =
         system:
         let
-          pkgs = import nixpkgs { inherit system; };
+          pkgs = import nixpkgs { inherit overlays system; };
         in
-        pkgs.nixfmt-rfc-style
-      );
+        treefmt-nix.lib.evalModule pkgs {
+          projectRootFile = "flake.nix";
+          programs.zig.enable = true;
+          programs.zig.package = pkgs.zig;
+          programs.nixfmt.enable = true;
+        };
+    in
+    {
+      formatter = forAllSystems (system: (treefmtFor system).config.build.wrapper);
+
+      checks = forAllSystems (system: {
+        formatting = (treefmtFor system).config.build.check self;
+      });
 
       devShells = forAllSystems (
         system:
@@ -32,9 +70,10 @@
           default = pkgs.mkShell {
             name = "zgsld-agetty-devshell";
             packages = with pkgs; [
-              zigpkgs."0.16.0"
+              zig
               zls
               linux-pam
+              (treefmtFor system).config.build.wrapper
             ];
           };
         }

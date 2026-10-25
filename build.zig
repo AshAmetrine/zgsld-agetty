@@ -1,5 +1,6 @@
 const std = @import("std");
 const build_zon = @import("build.zig.zon");
+const Translator = @import("translate_c").Translator;
 
 pub fn build(b: *std.Build) !void {
     const sem_ver = try std.SemanticVersion.parse(build_zon.version);
@@ -11,6 +12,13 @@ pub fn build(b: *std.Build) !void {
     const preview = b.option(bool, "preview", "Preview build") orelse false;
     const x11_support = b.option(bool, "x11", "Enable X11 session support") orelse false;
     const x11_cmd = b.option([]const u8, "x11_cmd", "X server command (default: /bin/X)") orelse "/bin/X";
+
+    const translate_c = b.dependency("translate_c", .{});
+    const translator: Translator = .init(translate_c, .{
+        .c_source_file = b.path("src/c.h"),
+        .target = target,
+        .optimize = optimize,
+    });
 
     const zgsld = b.dependency("zgsld", .{
         .target = target,
@@ -40,6 +48,7 @@ pub fn build(b: *std.Build) !void {
                 .{ .name = "zgsld", .module = zgsld.module("zgsld") },
                 .{ .name = "build_options", .module = build_options_mod },
                 .{ .name = "clap", .module = clap.module("clap") },
+                .{ .name = "c", .module = translator.mod },
             },
             .link_libc = true,
         }),
@@ -52,11 +61,7 @@ pub fn build(b: *std.Build) !void {
     const run_cmd = b.addRunArtifact(exe);
     run_step.dependOn(&run_cmd.step);
 
-    run_cmd.step.dependOn(b.getInstallStep());
-
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     const test_step = b.step("test", "Run unit tests");
     const tests = b.addTest(.{
@@ -64,6 +69,9 @@ pub fn build(b: *std.Build) !void {
             .root_source_file = b.path("src/tests.zig"),
             .target = target,
             .optimize = optimize,
+            .imports = &.{
+                .{ .name = "zgsld", .module = zgsld.module("zgsld") },
+            },
             .link_libc = true,
         }),
     });
@@ -71,24 +79,24 @@ pub fn build(b: *std.Build) !void {
     test_step.dependOn(&run_tests.step);
 
     const fmt_step = b.step("fmt", "Format source files");
-    const fmt_cmd = b.addFmt(.{ .paths = &.{ "build.zig", "build.zig.zon", "src" } });
+    const fmt_cmd = b.addFmt(.{ .paths = b.pathList(&.{ "build.zig", "build.zig.zon", "src" }) });
     fmt_step.dependOn(&fmt_cmd.step);
 }
 
 fn getVersionStr(b: *std.Build, version: std.SemanticVersion) ![]const u8 {
     const version_str = b.fmt("{d}.{d}.{d}", .{ version.major, version.minor, version.patch });
 
-    var status: u8 = undefined;
-    const git_describe_raw = b.runAllowFail(&[_][]const u8{
+    const git_describe_raw = switch (b.runFallible(&[_][]const u8{
         "git",
         "-C",
-        b.build_root.path orelse ".",
+        b.root.root_dir.path orelse ".",
         "describe",
         "--match",
         "*.*.*",
         "--tags",
-    }, &status, .ignore) catch {
-        return version_str;
+    }, .{ .stderr_behavior = .ignore })) {
+        .success => |stdout| stdout,
+        else => return version_str,
     };
     var git_describe = std.mem.trim(u8, git_describe_raw, " \n\r");
     git_describe = std.mem.trimStart(u8, git_describe, "v");
