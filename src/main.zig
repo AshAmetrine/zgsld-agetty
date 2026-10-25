@@ -13,13 +13,11 @@ const log = std.log.scoped(.zgsld_agetty);
 pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
 
-    if (!build_options.standalone and !init.environ_map.contains("ZGSLD_SOCK")) {
+    if (!build_options.standalone and !build_options.preview and !init.environ_map.contains("ZGSLD_SOCK")) {
         _ = try parseArgs(allocator, init.io, init.minimal.args);
 
-        if (!build_options.preview) {
-            log.err("This greeter should be run by zgsld", .{});
-            return;
-        }
+        log.err("This greeter should be run by zgsld", .{});
+        std.process.exit(1);
     }
 
     const zgsld = Zgsld.init(.{
@@ -78,7 +76,7 @@ fn configure(ctx: Zgsld.ConfigureContext) !void {
     }
 }
 
-const ParsedArgs = if (build_options.standalone) struct {
+const ParsedArgs = struct {
     vt: ?ZgsldConfig.Vt = null,
     greeter_user: ?[]const u8 = null,
     service_name: ?[]const u8 = null,
@@ -86,45 +84,30 @@ const ParsedArgs = if (build_options.standalone) struct {
     x11_cmd: ?[]const u8 = null,
     session_type: XdgSessionType,
     session_cmd: []const u8,
-} else struct {
-    session_type: XdgSessionType,
-    session_cmd: []const u8,
 };
 
 fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !ParsedArgs {
-    const param_str = if (build_options.standalone) blk: {
-        if (build_options.x11_support) {
-            break :blk
-            \\-h, --help                Shows all commands.
-            \\-v, --version             Shows the version of zgsld-agetty.
-            \\--vt <str>                Sets the VT to a number, `current` or `unmanaged`
-            \\--greeter-user <str>      User that runs the greeter
-            \\--service-name <str>      PAM service name used by the worker
-            \\--greeter-service-name <str>  PAM service name used by the greeter session
-            \\--x11-cmd <str>           X server command with args
-            \\--session-type <str>      XDG session type: x11, wayland, tty
-            \\--cmd <str>               Session Command
-            ;
-        }
-
-        break :blk
+    const common_params =
         \\-h, --help                Shows all commands.
         \\-v, --version             Shows the version of zgsld-agetty.
+        \\
+    ;
+    const standalone_params = if (build_options.standalone)
         \\--vt <str>                Sets the VT to a number, `current` or `unmanaged`
         \\--greeter-user <str>      User that runs the greeter
         \\--service-name <str>      PAM service name used by the worker
         \\--greeter-service-name <str>  PAM service name used by the greeter session
+        \\
+    else
+        "";
+    const x11_params = if (build_options.standalone and build_options.x11_support)
+        "--x11-cmd <str>           X server command with args\n"
+    else
+        "";
+    const param_str = common_params ++ standalone_params ++ x11_params ++
         \\--session-type <str>      XDG session type: x11, wayland, tty
         \\--cmd <str>               Session Command
-        ;
-    } else blk: {
-        break :blk
-        \\-h, --help                Shows all commands.
-        \\-v, --version             Shows the version of zgsld-agetty.
-        \\--session-type <str>      XDG session type: x11, wayland, tty
-        \\--cmd <str>               Session Command
-        ;
-    };
+    ;
 
     const params = comptime clap.parseParamsComptime(param_str);
     var diag = clap.Diagnostic{};
@@ -152,7 +135,14 @@ fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !
         std.process.exit(0);
     }
 
+    if (build_options.preview) {
+        // The mock daemon needs a valid session request to finish the preview.
+        return .{ .session_type = .tty, .session_cmd = ":" };
+    }
+
     const session_type = try parseXdgSessionType(res.args.@"session-type");
+    const session_cmd = res.args.cmd orelse return error.NullSessionCmd;
+    if (session_cmd.len == 0) return error.EmptySessionCmd;
 
     if (build_options.standalone) {
         return .{
@@ -162,13 +152,13 @@ fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !
             .greeter_service_name = res.args.@"greeter-service-name",
             .x11_cmd = if (build_options.x11_support) res.args.@"x11-cmd" else null,
             .session_type = session_type,
-            .session_cmd = res.args.cmd orelse return error.NullSessionCmd,
+            .session_cmd = session_cmd,
         };
     }
 
     return .{
         .session_type = session_type,
-        .session_cmd = res.args.cmd orelse return error.NullSessionCmd,
+        .session_cmd = session_cmd,
     };
 }
 
