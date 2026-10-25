@@ -1,14 +1,11 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const c = @import("c");
 
 extern "c" fn ttyname_r(fd: std.posix.fd_t, buf: [*]u8, buflen: usize) c_int;
 
-pub fn tryPrintIssue(allocator: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer) !void {
-    const issue_data = try readFileAlloc(allocator, io, "/etc/issue", 64 * 1024);
-    defer if (issue_data) |buf| allocator.free(buf);
-
-    if (issue_data == null) return;
+pub fn writeIssue(allocator: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer) !void {
+    const issue_data = (try readFileAlloc(allocator, io, "/etc/issue", 64 * 1024)) orelse return;
+    defer allocator.free(issue_data);
 
     // std.posix.uname returns void on freebsd
     var uts: c.struct_utsname = undefined;
@@ -17,8 +14,11 @@ pub fn tryPrintIssue(allocator: std.mem.Allocator, io: std.Io, writer: *std.Io.W
     var date_buf: [64]u8 = undefined;
     var time_buf: [32]u8 = undefined;
     var tty_buf: [32]u8 = undefined;
-    const date = formatTime(&date_buf, "%a %b %e %Y") catch "";
-    const time = formatTime(&time_buf, "%H:%M:%S") catch "";
+    var timestamp = c.time(null);
+    var tm: c.struct_tm = undefined;
+    const time_available = c.localtime_r(&timestamp, &tm) != null;
+    const date = if (time_available) formatTime(&date_buf, "%a %b %e %Y", &tm) catch "" else "";
+    const time = if (time_available) formatTime(&time_buf, "%H:%M:%S", &tm) catch "" else "";
     const tty = resolveTtyName(&tty_buf) catch "tty";
 
     const os_release = try readOsRelease(allocator, io);
@@ -36,7 +36,7 @@ pub fn tryPrintIssue(allocator: std.mem.Allocator, io: std.Io, writer: *std.Io.W
         .os_release = os_release,
     };
 
-    try expandIssue(issue_data.?, writer, env);
+    try env.writeIssue(issue_data, writer);
 }
 
 const IssueEnv = struct {
@@ -49,54 +49,75 @@ const IssueEnv = struct {
     date: []const u8,
     time: []const u8,
     os_release: ?[]const u8,
-};
 
-fn expandIssue(input: []const u8, writer: *std.Io.Writer, env: IssueEnv) !void {
-    var i: usize = 0;
-    while (i < input.len) {
-        if (input[i] != '\\' or i + 1 >= input.len) {
-            try writer.writeByte(input[i]);
-            i += 1;
-            continue;
-        }
+    fn writeIssue(self: IssueEnv, input: []const u8, writer: *std.Io.Writer) !void {
+        var i: usize = 0;
+        while (i < input.len) {
+            if (input[i] != '\\' or i + 1 >= input.len) {
+                try writer.writeByte(input[i]);
+                i += 1;
+                continue;
+            }
 
-        const esc = input[i + 1];
-        i += 2;
+            const esc = input[i + 1];
+            i += 2;
 
-        switch (esc) {
-            '\\' => try writer.writeByte('\\'),
-            's' => try writer.writeAll(env.sysname),
-            'n' => try writer.writeAll(env.nodename),
-            'r' => try writer.writeAll(env.release),
-            'v' => try writer.writeAll(env.version),
-            'm' => try writer.writeAll(env.machine),
-            'l' => try writer.writeAll(env.tty),
-            'd' => try writer.writeAll(env.date),
-            't' => try writer.writeAll(env.time),
-            'o', 'O' => if (domainFromHost(env.nodename)) |domain| try writer.writeAll(domain),
-            'e' => {
-                if (parseBraced(input, &i)) |name| {
-                    _ = try writeAnsiByName(writer, name);
-                } else {
-                    try writer.writeByte(0x1b);
-                }
-            },
-            'S' => {
-                if (parseBraced(input, &i)) |name| {
-                    _ = try writeOsReleaseVar(writer, env, name);
-                } else {
-                    if (!(try writeOsReleaseVar(writer, env, "PRETTY_NAME"))) {
-                        try writer.writeAll(env.sysname);
+            switch (esc) {
+                '\\' => try writer.writeByte('\\'),
+                's' => try writer.writeAll(self.sysname),
+                'n' => try writer.writeAll(self.nodename),
+                'r' => try writer.writeAll(self.release),
+                'v' => try writer.writeAll(self.version),
+                'm' => try writer.writeAll(self.machine),
+                'l' => try writer.writeAll(self.tty),
+                'd' => try writer.writeAll(self.date),
+                't' => try writer.writeAll(self.time),
+                'o', 'O' => if (self.domainName()) |domain| try writer.writeAll(domain),
+                'e' => {
+                    if (parseBraced(input, &i)) |name| {
+                        try writeAnsiByName(writer, name);
+                    } else {
+                        try writer.writeByte(0x1b);
                     }
-                }
-            },
-            else => {
-                try writer.writeByte('\\');
-                try writer.writeByte(esc);
-            },
+                },
+                'S' => {
+                    if (parseBraced(input, &i)) |name| {
+                        _ = try self.writeOsReleaseValue(writer, name);
+                    } else {
+                        if (!(try self.writeOsReleaseValue(writer, "PRETTY_NAME"))) {
+                            try writer.writeAll(self.sysname);
+                        }
+                    }
+                },
+                else => {
+                    try writer.writeByte('\\');
+                    try writer.writeByte(esc);
+                },
+            }
         }
     }
-}
+
+    fn writeOsReleaseValue(self: IssueEnv, writer: *std.Io.Writer, name: []const u8) !bool {
+        const data = self.os_release orelse return false;
+        const value = findOsReleaseValue(data, name) orelse return false;
+        if (std.mem.eql(u8, name, "ANSI_COLOR")) {
+            if (value.len == 0) return false;
+            try writer.writeAll("\x1b[");
+            try writer.writeAll(value);
+            try writer.writeAll("m");
+        } else {
+            try writer.writeAll(value);
+        }
+
+        return true;
+    }
+
+    fn domainName(self: IssueEnv) ?[]const u8 {
+        const dot = std.mem.indexOfScalar(u8, self.nodename, '.') orelse return null;
+        if (dot + 1 >= self.nodename.len) return null;
+        return self.nodename[dot + 1 ..];
+    }
+};
 
 fn parseBraced(input: []const u8, index: *usize) ?[]const u8 {
     if (index.* >= input.len or input[index.*] != '{') return null;
@@ -106,13 +127,7 @@ fn parseBraced(input: []const u8, index: *usize) ?[]const u8 {
     return input[start..end];
 }
 
-fn domainFromHost(host: []const u8) ?[]const u8 {
-    const dot = std.mem.indexOfScalar(u8, host, '.') orelse return null;
-    if (dot + 1 >= host.len) return null;
-    return host[dot + 1 ..];
-}
-
-fn writeAnsiByName(writer: *std.Io.Writer, name: []const u8) !bool {
+fn writeAnsiByName(writer: *std.Io.Writer, name: []const u8) !void {
     const maps = [_]struct { name: []const u8, seq: []const u8 }{
         .{ .name = "black", .seq = "\x1b[30m" },
         .{ .name = "red", .seq = "\x1b[31m" },
@@ -130,33 +145,9 @@ fn writeAnsiByName(writer: *std.Io.Writer, name: []const u8) !bool {
 
     for (maps) |entry| {
         if (std.mem.eql(u8, name, entry.name)) {
-            try writer.writeAll(entry.seq);
-            return true;
+            return writer.writeAll(entry.seq);
         }
     }
-
-    return false;
-}
-
-fn writeOsReleaseVar(writer: *std.Io.Writer, env: IssueEnv, name: []const u8) !bool {
-    const data = env.os_release orelse return false;
-    if (std.mem.eql(u8, name, "ANSI_COLOR")) {
-        if (findOsReleaseValue(data, name)) |val| {
-            if (val.len == 0) return false;
-            try writer.writeAll("\x1b[");
-            try writer.writeAll(val);
-            try writer.writeAll("m");
-            return true;
-        }
-        return false;
-    }
-
-    if (findOsReleaseValue(data, name)) |val| {
-        try writer.writeAll(val);
-        return true;
-    }
-
-    return false;
 }
 
 fn findOsReleaseValue(data: []const u8, key: []const u8) ?[]const u8 {
@@ -187,38 +178,27 @@ fn readFileAlloc(allocator: std.mem.Allocator, io: std.Io, path: []const u8, max
         else => return err,
     };
     defer file.close(io);
-    var reader_buf: [4096]u8 = undefined;
-    var reader = file.reader(io, &reader_buf);
 
-    var out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-
-    var chunk: [4096]u8 = undefined;
-    while (true) {
-        const n = try reader.interface.readSliceShort(&chunk);
-        if (n == 0) break;
-        if (out.items.len + n > max_bytes) return error.FileTooBig;
-        try out.appendSlice(allocator, chunk[0..n]);
-        if (n < chunk.len) break;
-    }
-
-    return try out.toOwnedSlice(allocator);
+    var reader = file.reader(io, &.{});
+    return reader.interface.allocRemaining(allocator, .limited(max_bytes)) catch |err| switch (err) {
+        error.StreamTooLong => return error.FileTooBig,
+        error.ReadFailed => return reader.err.?,
+        else => return err,
+    };
 }
 
-const FormatTimeError = error{ TimeUnavailable, BufferTooSmall };
-
-fn formatTime(buf: []u8, fmt: [:0]const u8) FormatTimeError![]const u8 {
-    var t: c.time_t = c.time(null);
-    var tm: c.struct_tm = undefined;
-    if (c.localtime_r(&t, &tm) == null) return error.TimeUnavailable;
-    const n = c.strftime(buf.ptr, buf.len, fmt, &tm);
+fn formatTime(buf: []u8, fmt: [:0]const u8, tm: *const c.struct_tm) error{BufferTooSmall}![]const u8 {
+    const n = c.strftime(buf.ptr, buf.len, fmt, tm);
     if (n == 0) return error.BufferTooSmall;
     return buf[0..n];
 }
 
 fn resolveTtyName(buf: []u8) ![]const u8 {
     const rc = ttyname_r(std.posix.STDIN_FILENO, buf.ptr, buf.len);
-    if (rc != 0) return std.posix.unexpectedErrno(@fromBackingInt(@intCast(rc)));
+    if (rc != 0) return switch (@as(std.posix.E, @fromBackingInt(@intCast(rc)))) {
+        .NOTTY => error.NotATerminal,
+        else => |err| std.posix.unexpectedErrno(err),
+    };
 
     const tty_path = std.mem.sliceTo(buf, 0);
     var offset: usize = 0;
@@ -228,7 +208,7 @@ fn resolveTtyName(buf: []u8) ![]const u8 {
     return buf[offset..tty_path.len :0];
 }
 
-test "expandIssue basics" {
+test "writeIssue expands escape sequences" {
     const env = IssueEnv{
         .sysname = "Linux",
         .nodename = "host.example",
@@ -245,7 +225,7 @@ test "expandIssue basics" {
     var w: std.Io.Writer = .fixed(&out);
 
     const input = "X \\n \\s \\r \\m \\v \\l \\d \\t \\S \\S{ANSI_COLOR} \\e{red}Y\\e{reset} \\q \\\\";
-    try expandIssue(input, &w, env);
+    try env.writeIssue(input, &w);
 
     const esc = "\x1b";
     const expected = "X host.example Linux 5.0 x86_64 1 tty1 2026-02-14 12:00:00 Test OS " ++

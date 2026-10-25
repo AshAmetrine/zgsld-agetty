@@ -65,7 +65,7 @@ pub const Greeter = struct {
         // Clear the terminal
         try io_handles.stdout.writeAll("\x1b[2J\x1b[H");
 
-        try issue.tryPrintIssue(self.allocator, io, io_handles.stdout);
+        try issue.writeIssue(self.allocator, io, io_handles.stdout);
 
         while (!(try self.tryAuth(io_handles, hostname))) {}
 
