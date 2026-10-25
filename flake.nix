@@ -9,8 +9,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    zig-overlay = {
-      url = "github:mitchellh/zig-overlay";
+    zig2nix = {
+      url = "github:Cloudef/zig2nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -25,21 +25,27 @@
       self,
       nixpkgs,
       treefmt-nix,
-      zig-overlay,
+      zig2nix,
       zls-flake,
       ...
     }:
     let
       inherit (nixpkgs) lib;
-      forAllSystems = lib.genAttrs lib.systems.flakeExposed;
+      forAllSystems = lib.genAttrs (builtins.attrNames zig2nix.packages);
+      zigEnv =
+        system:
+        zig2nix.outputs.zig-env.${system} {
+          inherit nixpkgs;
+          zig = zig2nix.packages.${system}.zig-0_17_0;
+          zls = zls-flake.packages.${system}.zls;
+        };
       overlay =
         final: prev:
         let
-          system = prev.stdenv.hostPlatform.system;
+          env = zigEnv prev.stdenv.hostPlatform.system;
         in
         {
-          zls = zls-flake.packages.${system}.zls;
-          zig = zig-overlay.packages.${system}."0.17.0";
+          inherit (env) zig zls;
         };
       overlays = [ overlay ];
       treefmtFor =
@@ -55,6 +61,21 @@
         };
     in
     {
+      packages = forAllSystems (
+        system:
+        let
+          pkgs = import nixpkgs { inherit overlays system; };
+          package = pkgs.callPackage ./nix/package.nix {
+            zigPackage = (zigEnv system).package;
+          };
+        in
+        {
+          zgsld-agetty-greeter = package;
+          zgsld-agetty = package.override { standalone = true; };
+          default = package;
+        }
+      );
+
       formatter = forAllSystems (system: (treefmtFor system).config.build.wrapper);
 
       checks = forAllSystems (system: {
@@ -67,11 +88,9 @@
           pkgs = import nixpkgs { inherit overlays system; };
         in
         {
-          default = pkgs.mkShell {
+          default = (zigEnv system).mkShell {
             name = "zgsld-agetty-devshell";
-            packages = with pkgs; [
-              zig
-              zls
+            nativeBuildInputs = with pkgs; [
               linux-pam
               (treefmtFor system).config.build.wrapper
             ];
