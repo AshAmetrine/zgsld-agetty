@@ -1,13 +1,81 @@
 const std = @import("std");
+const build_options = @import("build_options");
+const c = @import("c");
 const zgsld = @import("zgsld");
 const ipc = zgsld.ipc;
 const issue = @import("issue.zig");
+
+const TerminalSignals = struct {
+    const signals = [_]std.posix.SIG{ .INT, .TERM, .HUP, .QUIT };
+    var original_termios: std.posix.termios = undefined;
+
+    previous: [signals.len]std.posix.Sigaction,
+
+    fn init(termios: std.posix.termios) TerminalSignals {
+        original_termios = termios;
+        var self: TerminalSignals = undefined;
+        const action: std.posix.Sigaction = .{
+            .handler = .{ .handler = handleSignal },
+            .mask = std.posix.sigfillset(),
+            .flags = 0,
+        };
+        for (signals, &self.previous) |sig, *previous| {
+            std.posix.sigaction(sig, &action, previous);
+        }
+        return self;
+    }
+
+    fn deinit(self: *const TerminalSignals) void {
+        for (signals, &self.previous) |sig, *previous| {
+            std.posix.sigaction(sig, previous, null);
+        }
+    }
+
+    fn handleSignal(sig: std.posix.SIG) callconv(.c) void {
+        // Avoid error tracing inside the signal handler.
+        _ = c.tcflush(std.posix.STDIN_FILENO, c.TCIFLUSH);
+        _ = std.c.tcsetattr(std.posix.STDIN_FILENO, .NOW, &original_termios);
+        const action: std.posix.Sigaction = .{
+            .handler = .{ .handler = std.posix.SIG.DFL },
+            .mask = std.posix.sigemptyset(),
+            .flags = 0,
+        };
+        std.posix.sigaction(sig, &action, null);
+        // The signal is blocked until this handler returns.
+        if (std.c.raise(sig) != 0) std.c._exit(@intCast(128 + @backingInt(sig)));
+    }
+};
 
 const IoHandles = struct {
     stdin: *std.Io.Reader,
     stdout: *std.Io.Writer,
     ipc_reader: *std.Io.Reader,
     ipc_writer: *std.Io.Writer,
+
+    fn prompt(self: IoHandles, comptime fmt: []const u8, args: anytype) ![]u8 {
+        while (true) {
+            try self.stdout.print(fmt, args);
+            try self.stdout.flush();
+
+            var too_long = false;
+            while (true) {
+                const line = (self.stdin.takeDelimiter('\n') catch |err| switch (err) {
+                    error.StreamTooLong => {
+                        too_long = true;
+                        std.crypto.secureZero(u8, self.stdin.buffered());
+                        self.stdin.tossBuffered();
+                        continue;
+                    },
+                    else => return err,
+                }) orelse return error.EndOfStream;
+                if (!too_long) return line;
+
+                std.crypto.secureZero(u8, line);
+                try self.stdout.writeAll("\nInput too long. Please try again.\n");
+                break;
+            }
+        }
+    }
 };
 
 pub const XdgSessionType = enum {
@@ -21,12 +89,7 @@ pub const Greeter = struct {
     ipc_conn: *ipc.Connection,
     session_cmd: []const u8,
     xdg_session_type: XdgSessionType,
-    launch_session_type: ipc.SessionType,
     termios: std.posix.termios,
-    ipc_rbuf: [ipc.event_buf_size]u8 = undefined,
-    ipc_wbuf: [ipc.event_buf_size]u8 = undefined,
-    stdout_buf: [512]u8 = undefined,
-    stdin_buf: [512]u8 = undefined,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -39,19 +102,30 @@ pub const Greeter = struct {
             .ipc_conn = ipc_conn,
             .session_cmd = session_cmd,
             .xdg_session_type = xdg_session_type,
-            .launch_session_type = switch (xdg_session_type) {
-                .x11 => .x11,
-                else => .command,
-            },
             .termios = try std.posix.tcgetattr(std.posix.STDIN_FILENO),
         };
     }
 
     pub fn run(self: *Greeter, io: std.Io) !void {
-        var ipc_reader = self.ipc_conn.reader(io, &self.ipc_rbuf);
-        var ipc_writer = self.ipc_conn.writer(io, &self.ipc_wbuf);
-        var stdout_writer = std.Io.File.stdout().writer(io, &self.stdout_buf);
-        var stdin_reader = std.Io.File.stdin().reader(io, &self.stdin_buf);
+        const terminal_signals = TerminalSignals.init(self.termios);
+        defer terminal_signals.deinit();
+
+        const original_termios = self.termios;
+        defer self.setTermios(original_termios) catch {};
+        if (!build_options.preview) {
+            var termios = original_termios;
+            termios.lflag.ISIG = false;
+            try self.setTermios(termios);
+        }
+
+        var ipc_rbuf: [ipc.event_buf_size]u8 = undefined;
+        var ipc_wbuf: [ipc.event_buf_size]u8 = undefined;
+        var stdout_buf: [512]u8 = undefined;
+        var stdin_buf: [512]u8 = undefined;
+        var ipc_reader = self.ipc_conn.reader(io, &ipc_rbuf);
+        var ipc_writer = self.ipc_conn.writer(io, &ipc_wbuf);
+        var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buf);
+        var stdin_reader = std.Io.File.stdin().reader(io, &stdin_buf);
         const io_handles: IoHandles = .{
             .stdin = &stdin_reader.interface,
             .stdout = &stdout_writer.interface,
@@ -69,6 +143,8 @@ pub const Greeter = struct {
 
         while (!(try self.tryAuth(io_handles, hostname))) {}
 
+        try self.setTermios(original_termios);
+
         try self.ipc_conn.writeEvent(io_handles.ipc_writer, &.{
             .set_session_env = .{
                 .key = "XDG_SESSION_TYPE",
@@ -77,7 +153,10 @@ pub const Greeter = struct {
         });
         try self.ipc_conn.writeEvent(io_handles.ipc_writer, &.{
             .start_session = .{
-                .session_type = self.launch_session_type,
+                .session_type = switch (self.xdg_session_type) {
+                    .x11 => .x11,
+                    else => .command,
+                },
                 .command = .{ .session_cmd = self.session_cmd },
             },
         });
@@ -85,9 +164,7 @@ pub const Greeter = struct {
     }
 
     fn tryAuth(self: *Greeter, io_handles: IoHandles, hostname: []const u8) !bool {
-        try io_handles.stdout.print("{s} login: ", .{hostname});
-        try io_handles.stdout.flush();
-        const username_raw = (try io_handles.stdin.takeDelimiter('\n')) orelse "";
+        const username_raw = try io_handles.prompt("{s} login: ", .{hostname});
         if (username_raw.len == 0) return false;
         const username_z = try self.allocator.dupeSentinel(u8, username_raw, 0);
         defer self.allocator.free(username_z);
@@ -99,7 +176,8 @@ pub const Greeter = struct {
         });
         try io_handles.ipc_writer.flush();
 
-        defer self.setEcho(true) catch {};
+        const original_termios = self.termios;
+        defer self.setTermios(original_termios) catch {};
 
         var event_buf: [ipc.event_buf_size]u8 = undefined;
         while (true) {
@@ -113,30 +191,36 @@ pub const Greeter = struct {
                 .pam_request => |req| {
                     try self.setEcho(req.echo);
 
-                    try io_handles.stdout.print("{s}", .{req.message});
-                    try io_handles.stdout.flush();
-                    const user_input = try io_handles.stdin.takeDelimiter('\n');
-                    defer std.crypto.secureZero(u8, user_input.?);
+                    const user_input = try io_handles.prompt("{s}", .{req.message});
+                    defer std.crypto.secureZero(u8, user_input);
+                    defer std.crypto.secureZero(u8, io_handles.ipc_writer.buffer);
 
-                    const resp_event = ipc.Event{ .pam_response = user_input.? };
+                    const resp_event = ipc.Event{ .pam_response = user_input };
                     try self.ipc_conn.writeEvent(io_handles.ipc_writer, &resp_event);
                     try io_handles.ipc_writer.flush();
                 },
                 .pam_auth_result => |result| {
                     if (!result.ok) {
-                        try io_handles.stdout.print("\nLogin incorrect\n", .{});
+                        try io_handles.stdout.writeAll("\nLogin incorrect\n");
                     }
                     return result.ok;
                 },
-                else => unreachable,
+                else => return error.UnexpectedEvent,
             }
         }
     }
 
     fn setEcho(self: *Greeter, echo: bool) !void {
         if (self.termios.lflag.ECHO == echo) return;
-        self.termios.lflag.ECHO = echo;
-        self.termios.lflag.ECHONL = true;
-        try std.posix.tcsetattr(std.posix.STDIN_FILENO, .FLUSH, self.termios);
+        var termios = self.termios;
+        termios.lflag.ECHO = echo;
+        termios.lflag.ECHONL = true;
+        try self.setTermios(termios);
+    }
+
+    fn setTermios(self: *Greeter, termios: std.posix.termios) !void {
+        if (std.meta.eql(self.termios, termios)) return;
+        try std.posix.tcsetattr(std.posix.STDIN_FILENO, .FLUSH, termios);
+        self.termios = termios;
     }
 };
