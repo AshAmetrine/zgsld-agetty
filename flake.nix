@@ -61,6 +61,18 @@
         };
     in
     {
+      nixosModules = {
+        zgsld-agetty =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./nix/module.nix ];
+            services.zgsld-agetty.package =
+              lib.mkDefault
+                self.packages.${pkgs.stdenv.hostPlatform.system}.zgsld-agetty;
+          };
+        default = self.nixosModules.zgsld-agetty;
+      };
+
       packages = forAllSystems (
         system:
         let
