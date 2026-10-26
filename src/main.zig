@@ -1,63 +1,56 @@
 const std = @import("std");
 const build_options = @import("build_options");
-const zgsld_mod = @import("zgsld");
-const ZgsldConfig = zgsld_mod.Config;
-const Zgsld = zgsld_mod.Zgsld;
-const greeter_mod = @import("greeter.zig");
-const Greeter = greeter_mod.Greeter;
+const zgsld = @import("zgsld-greeter");
+const Greeter = zgsld.Greeter;
+const agetty = @import("greeter.zig");
 const Config = @import("Config.zig");
 const clap = @import("clap");
 
 const log = std.log.scoped(.zgsld_agetty);
 
 pub fn main(init: std.process.Init) !void {
-    const allocator = init.gpa;
-
-    if (!build_options.standalone and !build_options.preview and !init.environ_map.contains("ZGSLD_SOCK")) {
-        _ = try parseArgs(allocator, init.io, init.minimal.args);
-
-        log.err("This greeter should be run by zgsld", .{});
-        std.process.exit(1);
-    }
-
-    const zgsld = Zgsld.init(.{
-        .process = .fromInit(init),
+    const app = Greeter.init(.fromInit(&init), .{
         .vtable = &.{
             .run = run,
             .configure = configure,
         },
     });
 
+    if (try app.runWorkerIfRequested()) return;
+    _ = try parseArgs(init.gpa, init.io, init.minimal.args);
+
     if (build_options.preview) {
-        try zgsld.runPreview(.{
-            .authenticate_steps = &zgsld_mod.preview.password_auth_steps,
-            .post_auth_steps = &zgsld_mod.preview.change_auth_token_steps,
+        try app.runPreview(.{
+            .preview = .{
+                .authenticate_steps = &zgsld.preview.password_auth_steps,
+                .post_auth_steps = &zgsld.preview.change_auth_token_steps,
+            },
         });
     } else {
-        try zgsld.run();
+        try app.run(.{});
     }
 }
 
-fn run(ctx: Zgsld.GreeterContext) !void {
-    var config_reader = Config.Reader.init(ctx.process.gpa);
+fn run(ctx: Greeter.RunContext) !void {
+    var config_reader = Config.Reader.init(ctx.gpa);
     defer config_reader.deinit();
-    const config = try loadConfig(&config_reader, ctx.process.io, ctx.process.args);
+    const config = try loadConfig(&config_reader, ctx.io, ctx.args);
 
-    var greeter = try Greeter.init(
-        ctx.process.gpa,
+    var greeter = try agetty.Greeter.init(
+        ctx.gpa,
         ctx.ipc,
         config.session.command,
         config.session.type,
     );
-    try greeter.run(ctx.process.io);
+    try greeter.run(ctx.io);
 }
 
-fn configure(ctx: Zgsld.ConfigureContext) !void {
-    if (!build_options.standalone) unreachable;
+fn configure(ctx: Greeter.ConfigureContext) !void {
+    std.debug.assert(build_options.embed_daemon);
 
-    var config_reader = Config.Reader.init(ctx.process.gpa);
+    var config_reader = Config.Reader.init(ctx.gpa);
     defer config_reader.deinit();
-    const parsed = try loadConfig(&config_reader, ctx.process.io, ctx.process.args);
+    const parsed = try loadConfig(&config_reader, ctx.io, ctx.args);
 
     const arena_allocator = ctx.arena_allocator;
 
@@ -75,7 +68,7 @@ fn configure(ctx: Zgsld.ConfigureContext) !void {
             ctx.config.x11.command = try arena_allocator.dupe(u8, cmd);
         }
     }
-    ctx.config.vt = try ZgsldConfig.Vt.parse(parsed.daemon.vt);
+    ctx.config.vt = try zgsld.Config.Vt.parse(parsed.daemon.vt);
 }
 
 fn loadConfig(reader: *Config.Reader, io: std.Io, args: std.process.Args) !Config {
@@ -121,9 +114,9 @@ fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !
     }
 
     const path = res.args.config orelse "/etc/zgsld-agetty/config.ini";
-    // The standalone daemon launches the greeter from the greeter user's home.
-    if (build_options.standalone and !std.fs.path.isAbsolute(path)) {
-        log.err("Standalone configuration paths must be absolute", .{});
+    // The embedded daemon launches the greeter from the greeter user's home.
+    if (build_options.embed_daemon and !std.fs.path.isAbsolute(path)) {
+        log.err("configuration paths must be absolute when using the embedded daemon", .{});
         return error.RelativeConfigPath;
     }
     return path;

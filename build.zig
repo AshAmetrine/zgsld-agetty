@@ -8,7 +8,7 @@ pub fn build(b: *std.Build) !void {
 
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const standalone = b.option(bool, "standalone", "Build standalone greeter + session manager") orelse true;
+    const embed_daemon = b.option(bool, "embed_daemon", "Build greeter with embedded daemon") orelse true;
     const preview = b.option(bool, "preview", "Preview build") orelse false;
     const x11_support = b.option(bool, "x11", "Enable X11 session support") orelse true;
     const x11_cmd = b.option([]const u8, "x11_cmd", "X server command (default: /bin/X)") orelse "/bin/X";
@@ -23,7 +23,7 @@ pub fn build(b: *std.Build) !void {
     const zgsld = b.dependency("zgsld", .{
         .target = target,
         .optimize = optimize,
-        .standalone = standalone,
+        .embed_daemon = embed_daemon,
         .x11 = x11_support,
         .x11_cmd = x11_cmd,
     });
@@ -33,19 +33,19 @@ pub fn build(b: *std.Build) !void {
 
     const build_options = b.addOptions();
     build_options.addOption([]const u8, "version", version_str);
-    build_options.addOption(bool, "standalone", standalone);
+    build_options.addOption(bool, "embed_daemon", embed_daemon);
     build_options.addOption(bool, "preview", preview);
     build_options.addOption(bool, "x11_support", x11_support);
     const build_options_mod = build_options.createModule();
 
     const exe = b.addExecutable(.{
-        .name = if (standalone) "zgsld-agetty" else "zgsld-agetty-greeter",
+        .name = if (embed_daemon) "zgsld-agetty" else "zgsld-agetty-greeter",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "zgsld", .module = zgsld.module("zgsld") },
+                .{ .name = "zgsld-greeter", .module = zgsld.module("greeter") },
                 .{ .name = "zigini", .module = zigini.module("zigini") },
                 .{ .name = "build_options", .module = build_options_mod },
                 .{ .name = "clap", .module = clap.module("clap") },
@@ -71,7 +71,7 @@ pub fn build(b: *std.Build) !void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "zgsld", .module = zgsld.module("zgsld") },
+                .{ .name = "zgsld", .module = zgsld.module("greeter") },
                 .{ .name = "zigini", .module = zigini.module("zigini") },
                 .{ .name = "build_options", .module = build_options_mod },
             },
