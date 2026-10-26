@@ -5,7 +5,7 @@ const ZgsldConfig = zgsld_mod.Config;
 const Zgsld = zgsld_mod.Zgsld;
 const greeter_mod = @import("greeter.zig");
 const Greeter = greeter_mod.Greeter;
-const XdgSessionType = greeter_mod.XdgSessionType;
+const Config = @import("Config.zig");
 const clap = @import("clap");
 
 const log = std.log.scoped(.zgsld_agetty);
@@ -39,13 +39,15 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn run(ctx: Zgsld.GreeterContext) !void {
-    const config = try parseArgs(ctx.process.gpa, ctx.process.io, ctx.process.args);
+    var config_reader = Config.Reader.init(ctx.process.gpa);
+    defer config_reader.deinit();
+    const config = try loadConfig(&config_reader, ctx.process.io, ctx.process.args);
 
     var greeter = try Greeter.init(
         ctx.process.gpa,
         ctx.ipc,
-        config.session_cmd,
-        config.session_type,
+        config.session.command,
+        config.session.type,
     );
     try greeter.run(ctx.process.io);
 }
@@ -53,63 +55,46 @@ fn run(ctx: Zgsld.GreeterContext) !void {
 fn configure(ctx: Zgsld.ConfigureContext) !void {
     if (!build_options.standalone) unreachable;
 
-    const parsed = try parseArgs(ctx.process.gpa, ctx.process.io, ctx.process.args);
+    var config_reader = Config.Reader.init(ctx.process.gpa);
+    defer config_reader.deinit();
+    const parsed = try loadConfig(&config_reader, ctx.process.io, ctx.process.args);
 
     const arena_allocator = ctx.arena_allocator;
 
-    if (parsed.greeter_user) |user| {
+    if (parsed.greeter.user) |user| {
         ctx.config.greeter.user = try arena_allocator.dupe(u8, user);
     }
-    if (parsed.service_name) |name| {
+    if (parsed.session.service_name) |name| {
         ctx.config.session.service_name = try arena_allocator.dupe(u8, name);
     }
-    if (parsed.greeter_service_name) |name| {
+    if (parsed.greeter.service_name) |name| {
         ctx.config.greeter.service_name = try arena_allocator.dupe(u8, name);
     }
     if (build_options.x11_support) {
-        if (parsed.x11_cmd) |cmd| {
+        if (parsed.x11.command) |cmd| {
             ctx.config.x11.command = try arena_allocator.dupe(u8, cmd);
         }
     }
-    if (parsed.vt) |vt| {
-        ctx.config.vt = vt;
-    }
+    ctx.config.vt = try ZgsldConfig.Vt.parse(parsed.daemon.vt);
 }
 
-const ParsedArgs = struct {
-    vt: ?ZgsldConfig.Vt = null,
-    greeter_user: ?[]const u8 = null,
-    service_name: ?[]const u8 = null,
-    greeter_service_name: ?[]const u8 = null,
-    x11_cmd: ?[]const u8 = null,
-    session_type: XdgSessionType,
-    session_cmd: []const u8,
-};
+fn loadConfig(reader: *Config.Reader, io: std.Io, args: std.process.Args) !Config {
+    const path = try parseArgs(reader.arena.child_allocator, io, args);
+    if (build_options.preview) return .{ .session = .{ .type = .tty, .command = ":" } };
+    return Config.load(reader, io, path) catch |err| {
+        log.err("Failed to load configuration '{s}': {t}", .{ path, err });
+        return err;
+    };
+}
 
-fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !ParsedArgs {
-    const common_params =
+fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) ![]const u8 {
+    const params_text =
         \\-h, --help                Shows all commands.
         \\-v, --version             Shows the version of zgsld-agetty.
-        \\
-    ;
-    const standalone_params = if (build_options.standalone)
-        \\--vt <str>                Sets the VT to a number, `current` or `unmanaged`
-        \\--greeter-user <str>      User that runs the greeter
-        \\--service-name <str>      PAM service name used by the worker
-        \\--greeter-service-name <str>  PAM service name used by the greeter session
-        \\
-    else
-        "";
-    const x11_params = if (build_options.standalone and build_options.x11_support)
-        "--x11-cmd <str>           X server command with args\n"
-    else
-        "";
-    const param_str = common_params ++ standalone_params ++ x11_params ++
-        \\--session-type <str>      XDG session type: x11, wayland, tty
-        \\--cmd <str>               Session Command
+        \\-c, --config <str>        INI configuration file (default: /etc/zgsld-agetty/config.ini)
     ;
 
-    const params = comptime clap.parseParamsComptime(param_str);
+    const params = comptime clap.parseParamsComptime(params_text);
     var diag = clap.Diagnostic{};
     var res = clap.parse(clap.Help, &params, clap.parsers.default, args, .{
         .diagnostic = &diag,
@@ -135,34 +120,11 @@ fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !
         std.process.exit(0);
     }
 
-    if (build_options.preview) {
-        // The mock daemon needs a valid session request to finish the preview.
-        return .{ .session_type = .tty, .session_cmd = ":" };
+    const path = res.args.config orelse "/etc/zgsld-agetty/config.ini";
+    // The standalone daemon launches the greeter from the greeter user's home.
+    if (build_options.standalone and !std.fs.path.isAbsolute(path)) {
+        log.err("Standalone configuration paths must be absolute", .{});
+        return error.RelativeConfigPath;
     }
-
-    const session_type = try parseXdgSessionType(res.args.@"session-type");
-    const session_cmd = res.args.cmd orelse return error.NullSessionCmd;
-    if (session_cmd.len == 0) return error.EmptySessionCmd;
-
-    if (build_options.standalone) {
-        return .{
-            .vt = try ZgsldConfig.Vt.parse(res.args.vt),
-            .greeter_user = res.args.@"greeter-user",
-            .service_name = res.args.@"service-name",
-            .greeter_service_name = res.args.@"greeter-service-name",
-            .x11_cmd = if (build_options.x11_support) res.args.@"x11-cmd" else null,
-            .session_type = session_type,
-            .session_cmd = session_cmd,
-        };
-    }
-
-    return .{
-        .session_type = session_type,
-        .session_cmd = session_cmd,
-    };
-}
-
-fn parseXdgSessionType(raw: ?[]const u8) !XdgSessionType {
-    const value = raw orelse return error.NullSessionType;
-    return std.meta.stringToEnum(XdgSessionType, value) orelse error.InvalidSessionType;
+    return path;
 }

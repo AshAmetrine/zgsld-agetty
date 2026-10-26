@@ -13,6 +13,23 @@ let
   # NixOS supplies shell fragments; zgsld supplies the display number itself.
   x11Args = lib.filter (arg: builtins.match ":[0-9]+" arg == null) xserver.xserverArgs;
   x11Command = lib.concatStringsSep " " ([ (lib.escapeShellArg xserver.xserverBin) ] ++ x11Args);
+  configFile = (pkgs.formats.ini { }).generate "zgsld-agetty.ini" (
+    {
+      daemon.vt = toString cfg.vt;
+      greeter = {
+        user = cfg.greeterUser;
+        service_name = "zgsld-agetty-greeter";
+      };
+      session = {
+        type = cfg.session.type;
+        command = cfg.session.command;
+        service_name = "zgsld-agetty";
+      };
+    }
+    // lib.optionalAttrs (cfg.session.type == "x11" && x11Support) {
+      x11.command = x11Command;
+    }
+  );
 in
 {
   options.services.zgsld-agetty = {
@@ -107,27 +124,11 @@ in
       restartIfChanged = false;
       serviceConfig = {
         Type = "idle";
-        ExecStart = utils.escapeSystemdExecArgs (
-          [
-            (lib.getExe cfg.package)
-            "--vt"
-            (toString cfg.vt)
-            "--greeter-user"
-            cfg.greeterUser
-            "--service-name"
-            "zgsld-agetty"
-            "--greeter-service-name"
-            "zgsld-agetty-greeter"
-            "--session-type"
-            cfg.session.type
-            "--cmd"
-            cfg.session.command
-          ]
-          ++ lib.optionals (cfg.session.type == "x11" && x11Support) [
-            "--x11-cmd"
-            x11Command
-          ]
-        );
+        ExecStart = utils.escapeSystemdExecArgs [
+          (lib.getExe cfg.package)
+          "--config"
+          configFile
+        ];
         Restart = "on-failure";
         RestartSec = "1s";
       };

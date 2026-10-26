@@ -78,11 +78,7 @@ const IoHandles = struct {
     }
 };
 
-pub const XdgSessionType = enum {
-    x11,
-    wayland,
-    tty,
-};
+pub const XdgSessionType = @import("Config.zig").SessionType;
 
 pub const Greeter = struct {
     allocator: std.mem.Allocator,

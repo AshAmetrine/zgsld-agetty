@@ -16,6 +16,10 @@
             .url = "git+https://github.com/Hejsil/zig-clap#05faf3905e8548f5cc269a8836e154065e70128d",
             .hash = "clap-0.12.0-oBajB4XpAQCF1WRKnD5KOKPsnwwT_NNdAJ7Ww3irYJac",
         },
+        .zigini = .{
+            .url = "git+https://github.com/ashametrine/zigini#9d0a918c4d2f55bac05ddc9524fcaed7c2279d6c",
+            .hash = "zigini-0.6.0-BSkB7UtYAADFPMY2JFpY0cb2ozdua0J4nARLZguCzrA8",
+        },
     },
     .paths = .{
         "build.zig",

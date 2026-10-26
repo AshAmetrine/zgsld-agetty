@@ -29,13 +29,13 @@ pub fn build(b: *std.Build) !void {
     });
     const clap = b.dependency("clap", .{ .target = target, .optimize = optimize });
 
+    const zigini = b.dependency("zigini", .{});
+
     const build_options = b.addOptions();
     build_options.addOption([]const u8, "version", version_str);
     build_options.addOption(bool, "standalone", standalone);
     build_options.addOption(bool, "preview", preview);
-    if (standalone) {
-        build_options.addOption(bool, "x11_support", x11_support);
-    }
+    build_options.addOption(bool, "x11_support", x11_support);
     const build_options_mod = build_options.createModule();
 
     const exe = b.addExecutable(.{
@@ -46,6 +46,7 @@ pub fn build(b: *std.Build) !void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "zgsld", .module = zgsld.module("zgsld") },
+                .{ .name = "zigini", .module = zigini.module("zigini") },
                 .{ .name = "build_options", .module = build_options_mod },
                 .{ .name = "clap", .module = clap.module("clap") },
                 .{ .name = "c", .module = translator.mod },
@@ -71,6 +72,8 @@ pub fn build(b: *std.Build) !void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "zgsld", .module = zgsld.module("zgsld") },
+                .{ .name = "zigini", .module = zigini.module("zigini") },
+                .{ .name = "build_options", .module = build_options_mod },
             },
             .link_libc = true,
         }),
