@@ -8,9 +8,9 @@ pub fn build(b: *std.Build) !void {
 
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const standalone = b.option(bool, "standalone", "Build standalone greeter + session manager") orelse false;
+    const standalone = b.option(bool, "standalone", "Build standalone greeter + session manager") orelse true;
     const preview = b.option(bool, "preview", "Preview build") orelse false;
-    const x11_support = b.option(bool, "x11", "Enable X11 session support") orelse false;
+    const x11_support = b.option(bool, "x11", "Enable X11 session support") orelse true;
     const x11_cmd = b.option([]const u8, "x11_cmd", "X server command (default: /bin/X)") orelse "/bin/X";
 
     const translate_c = b.dependency("translate_c", .{});

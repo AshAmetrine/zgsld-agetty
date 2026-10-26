@@ -70,8 +70,8 @@
           };
         in
         {
-          zgsld-agetty-greeter = package;
-          zgsld-agetty = package.override { standalone = true; };
+          zgsld-agetty-greeter = package.override { standalone = false; };
+          zgsld-agetty = package;
           default = package;
         }
       );

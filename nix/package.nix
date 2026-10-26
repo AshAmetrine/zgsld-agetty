@@ -5,8 +5,8 @@
   autoPatchelfHook,
   linux-pam,
   versionCheckHook,
-  standalone ? false,
-  x11Support ? false,
+  standalone ? true,
+  x11Support ? true,
 }:
 
 zigPackage {
@@ -19,9 +19,9 @@ zigPackage {
 
   zigBuildFlags = [
     "--release=safe"
-  ]
-  ++ lib.optional standalone "-Dstandalone"
-  ++ lib.optional x11Support "-Dx11";
+    "-Dstandalone=${lib.boolToString standalone}"
+    "-Dx11=${lib.boolToString x11Support}"
+  ];
 
   nativeInstallCheckInputs = [ versionCheckHook ];
   doInstallCheck = stdenv.buildPlatform.canExecute stdenv.hostPlatform;
