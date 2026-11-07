@@ -74,7 +74,7 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = cfg.package.standalone or true;
+        assertion = cfg.package.embed-daemon or true;
         message = "services.zgsld-agetty requires a standalone package.";
       }
       {

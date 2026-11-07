@@ -82,7 +82,7 @@
           };
         in
         {
-          zgsld-agetty-greeter = package.override { standalone = false; };
+          zgsld-agetty-greeter = package.override { embed-daemon = false; };
           zgsld-agetty = package;
           default = package;
         }
