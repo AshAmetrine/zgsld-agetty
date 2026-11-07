@@ -12,7 +12,7 @@ pub const Greeter = struct {
     ipc_conn: *ipc.Connection,
     session_cmd: []const u8,
     xdg_session_type: XdgSessionType,
-    termios: std.posix.termios,
+    termios: c.struct_termios,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -25,7 +25,7 @@ pub const Greeter = struct {
             .ipc_conn = ipc_conn,
             .session_cmd = session_cmd,
             .xdg_session_type = xdg_session_type,
-            .termios = try std.posix.tcgetattr(std.posix.STDIN_FILENO),
+            .termios = try tcgetattr(std.posix.STDIN_FILENO),
         };
     }
 
@@ -37,7 +37,7 @@ pub const Greeter = struct {
         defer self.setTermios(original_termios) catch {};
         if (!build_options.preview) {
             var termios = original_termios;
-            termios.lflag.ISIG = false;
+            termios.c_lflag &= ~@as(c.tcflag_t, c.ISIG);
             try self.setTermios(termios);
         }
 
@@ -145,27 +145,59 @@ pub const Greeter = struct {
     }
 
     fn setEcho(self: *Greeter, echo: bool) !void {
-        if (self.termios.lflag.ECHO == echo) return;
+        if ((self.termios.c_lflag & c.ECHO != 0) == echo) return;
         var termios = self.termios;
-        termios.lflag.ECHO = echo;
-        termios.lflag.ECHONL = true;
+        if (echo) {
+            termios.c_lflag |= c.ECHO;
+        } else {
+            termios.c_lflag &= ~@as(c.tcflag_t, c.ECHO);
+        }
+        termios.c_lflag |= c.ECHONL;
         try self.setTermios(termios);
     }
 
-    fn setTermios(self: *Greeter, termios: std.posix.termios) !void {
-        if (std.meta.eql(self.termios, termios)) return;
-        try std.posix.tcsetattr(std.posix.STDIN_FILENO, .FLUSH, termios);
+    fn setTermios(self: *Greeter, termios: c.struct_termios) !void {
+        // Only local flags change while the greeter runs.
+        if (self.termios.c_lflag == termios.c_lflag) return;
+        try tcsetattr(std.posix.STDIN_FILENO, termios);
         self.termios = termios;
     }
 };
 
+// Use libc's header layout. Zig 0.17's std.posix.termios is too small for glibc.
+fn tcgetattr(fd: std.posix.fd_t) std.posix.TermiosGetError!c.struct_termios {
+    var termios = std.mem.zeroes(c.struct_termios);
+    while (true) {
+        switch (std.posix.errno(c.tcgetattr(fd, &termios))) {
+            .SUCCESS => return termios,
+            .INTR => continue,
+            .BADF => unreachable,
+            .NOTTY => return error.NotATerminal,
+            else => |err| return std.posix.unexpectedErrno(err),
+        }
+    }
+}
+
+fn tcsetattr(fd: std.posix.fd_t, termios: c.struct_termios) std.posix.TermiosSetError!void {
+    while (true) {
+        switch (std.posix.errno(c.tcsetattr(fd, c.TCSAFLUSH, &termios))) {
+            .SUCCESS => return,
+            .INTR => continue,
+            .BADF, .INVAL => unreachable,
+            .NOTTY => return error.NotATerminal,
+            .IO => return error.ProcessOrphaned,
+            else => |err| return std.posix.unexpectedErrno(err),
+        }
+    }
+}
+
 const TerminalSignals = struct {
     const signals = [_]std.posix.SIG{ .INT, .TERM, .HUP, .QUIT };
-    var original_termios: std.posix.termios = undefined;
+    var original_termios: c.struct_termios = undefined;
 
     previous: [signals.len]std.posix.Sigaction,
 
-    fn init(termios: std.posix.termios) TerminalSignals {
+    fn init(termios: c.struct_termios) TerminalSignals {
         original_termios = termios;
         var self: TerminalSignals = undefined;
         const action: std.posix.Sigaction = .{
@@ -188,7 +220,7 @@ const TerminalSignals = struct {
     fn handleSignal(sig: std.posix.SIG) callconv(.c) void {
         // Avoid error tracing inside the signal handler.
         _ = c.tcflush(std.posix.STDIN_FILENO, c.TCIFLUSH);
-        _ = std.c.tcsetattr(std.posix.STDIN_FILENO, .NOW, &original_termios);
+        _ = c.tcsetattr(std.posix.STDIN_FILENO, c.TCSANOW, &original_termios);
         const action: std.posix.Sigaction = .{
             .handler = .{ .handler = std.posix.SIG.DFL },
             .mask = std.posix.sigemptyset(),
