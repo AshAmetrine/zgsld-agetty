@@ -9,10 +9,10 @@
     "url": "git+https://codeberg.org/ziglang/arocc?ref=zig-0.17.x#ffddc972f7a208bd6e254c27465407270fd8b60c",
     "hash": "sha256-JLgx0heTDZvOhnFQV8bMCO3gJBB2e7dlnEfstd2M99c="
   },
-  "zgsld-0.1.0-Q_79ardKAgAleatQ2ozkOEd7P3XUNUk5iXR_f8Eo8QlF": {
+  "zgsld-0.1.0-Q_79aiphAgC1V1-4tA_LLyKRs4fSEhL3a7injyklUC0G": {
     "name": "zgsld",
-    "url": "git+https://github.com/ashametrine/zgsld#bfc5118769f3605965ecab6fb8883ce88a7f4e97",
-    "hash": "sha256-yITNZsHq3uGmp2Gl+7ujYLZrBaOkxZ2ZuCo+/LbfPeI="
+    "url": "git+https://github.com/ashametrine/zgsld#177fe1be78eafafda8cfd83783774b26f8456c76",
+    "hash": "sha256-JOQmjZ2z4I0vrfgzjbnXLiTYSs8ZPw6u/MLIb+8LJBM="
   },
   "clap-0.12.0-oBajB4XpAQCF1WRKnD5KOKPsnwwT_NNdAJ7Ww3irYJac": {
     "name": "clap",
@@ -29,9 +29,9 @@
     "url": "git+https://github.com/ziglibs/ini#10cfba648f709588ab2f8785f56641024c510df9",
     "hash": "sha256-TtnGZjqT6ulpI6osAJ/LcAcC4brajEK3UqUuGcsacrI="
   },
-  "zig_pam-0.2.1--cHVhn1gAADO09jEZGlPv4IdJdLlu6OCbQBwHteSzzZU": {
+  "zig_pam-0.2.1--cHVhlRfAACBSPqUl7icb8Uxp7dbzuZiPWQNelNfi85_": {
     "name": "zig_pam",
-    "url": "git+https://github.com/ashametrine/zig-pam#ffabe4f4c29b3a90cdaf4da06d58a769d848b7b2",
-    "hash": "sha256-k9j6GtwwuYkzNabC8DQOK0/f1CadiKxF26dS2zO/S8E="
+    "url": "git+https://github.com/ashametrine/zig-pam#0f9ee9944a3d955ec4a26bea137871017e2c726f",
+    "hash": "sha256-T2cyYHbyp1C6B43tliFh3ZMmW1pHxRgP+weQfOm/V/k="
   }
 }
