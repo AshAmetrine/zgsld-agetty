@@ -28,6 +28,7 @@ let
     }
     // lib.optionalAttrs (cfg.session.type == "x11" && x11Support) {
       x11.command = x11Command;
+      x11.startup_timeout_seconds = cfg.x11.startupTimeoutSeconds;
     }
   );
 in
@@ -44,6 +45,12 @@ in
       type = lib.types.ints.between 1 63;
       default = 1;
       description = "VT to use for the greeter and user sessions.";
+    };
+
+    x11.startupTimeoutSeconds = lib.mkOption {
+      type = lib.types.ints.between 1 4294967295;
+      default = 10;
+      description = "Maximum time in seconds to wait for the X server to become ready.";
     };
 
     greeterUser = lib.mkOption {

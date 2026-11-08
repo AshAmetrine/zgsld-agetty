@@ -67,6 +67,9 @@ fn configure(ctx: Greeter.ConfigureContext) !void {
         if (parsed.x11.command) |cmd| {
             ctx.config.x11.command = try arena_allocator.dupe(u8, cmd);
         }
+        if (parsed.x11.startup_timeout_seconds) |timeout| {
+            ctx.config.x11.startup_timeout_seconds = timeout;
+        }
     }
     ctx.config.vt = try zgsld.Config.Vt.parse(parsed.daemon.vt);
 }
