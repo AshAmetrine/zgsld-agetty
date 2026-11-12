@@ -113,7 +113,7 @@ const IssueEnv = struct {
     }
 
     fn domainName(self: IssueEnv) ?[]const u8 {
-        const dot = std.mem.indexOfScalar(u8, self.nodename, '.') orelse return null;
+        const dot = std.mem.findScalar(u8, self.nodename, '.') orelse return null;
         if (dot + 1 >= self.nodename.len) return null;
         return self.nodename[dot + 1 ..];
     }
@@ -122,7 +122,7 @@ const IssueEnv = struct {
 fn parseBraced(input: []const u8, index: *usize) ?[]const u8 {
     if (index.* >= input.len or input[index.*] != '{') return null;
     const start = index.* + 1;
-    const end = std.mem.indexOfScalarPos(u8, input, start, '}') orelse return null;
+    const end = std.mem.findScalarPos(u8, input, start, '}') orelse return null;
     index.* = end + 1;
     return input[start..end];
 }
@@ -155,7 +155,7 @@ fn findOsReleaseValue(data: []const u8, key: []const u8) ?[]const u8 {
     while (it.next()) |line| {
         const trimmed = std.mem.trim(u8, line, " \t\r");
         if (trimmed.len == 0 or trimmed[0] == '#') continue;
-        const eq = std.mem.indexOfScalar(u8, trimmed, '=') orelse continue;
+        const eq = std.mem.findScalar(u8, trimmed, '=') orelse continue;
         const k = std.mem.trim(u8, trimmed[0..eq], " \t");
         if (!std.mem.eql(u8, k, key)) continue;
         var v = std.mem.trim(u8, trimmed[eq + 1 ..], " \t");

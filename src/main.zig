@@ -118,7 +118,7 @@ fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !
 
     const path = res.args.config orelse "/etc/zgsld-agetty/config.ini";
     // The embedded daemon launches the greeter from the greeter user's home.
-    if (build_options.embed_daemon and !std.fs.path.isAbsolute(path)) {
+    if (build_options.embed_daemon and !std.Io.Dir.path.isAbsolute(path)) {
         log.err("configuration paths must be absolute when using the embedded daemon", .{});
         return error.RelativeConfigPath;
     }
