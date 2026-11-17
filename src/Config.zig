@@ -8,11 +8,11 @@ pub const Reader = zigini.Ini(Config);
 session: struct {
     type: SessionType = .tty,
     command: []const u8 = "",
-    service_name: ?[]const u8 = null,
+    service_name: ?[:0]const u8 = null,
 } = .{},
 greeter: struct {
-    user: ?[]const u8 = null,
-    service_name: ?[]const u8 = null,
+    user: ?[:0]const u8 = null,
+    service_name: ?[:0]const u8 = null,
 } = .{},
 daemon: struct {
     vt: []const u8 = "current",

@@ -1,7 +1,6 @@
 const std = @import("std");
 const build_options = @import("build_options");
 const zgsld = @import("zgsld-greeter");
-const Greeter = zgsld.Greeter;
 const agetty = @import("greeter.zig");
 const Config = @import("Config.zig");
 const clap = @import("clap");
@@ -9,73 +8,58 @@ const clap = @import("clap");
 const log = std.log.scoped(.zgsld_agetty);
 
 pub fn main(init: std.process.Init) !void {
-    const app = Greeter.init(.fromInit(&init), .{
-        .vtable = &.{
-            .run = run,
-            .configure = configure,
-        },
+    if (build_options.preview) return greeterMain(init);
+    try zgsld.dispatch(init, .{
+        .greeter = greeterMain,
+        .daemon = .{ .run = daemonMain },
     });
-
-    if (try app.runWorkerIfRequested()) return;
-    _ = try parseArgs(init.gpa, init.io, init.minimal.args);
-
-    if (build_options.preview) {
-        try app.runPreview(.{
-            .preview = .{
-                .authenticate_steps = &zgsld.preview.password_auth_steps,
-                .post_auth_steps = &zgsld.preview.change_auth_token_steps,
-            },
-        });
-    } else {
-        try app.run(.{});
-    }
 }
 
-fn run(ctx: Greeter.RunContext) !void {
-    var config_reader = Config.Reader.init(ctx.gpa);
+fn greeterMain(init: std.process.Init) !void {
+    const path = try parseArgs(init.gpa, init.io, init.minimal.args);
+    var config_reader = Config.Reader.init(init.gpa);
     defer config_reader.deinit();
-    const config = try loadConfig(&config_reader, ctx.io, ctx.args);
+    const parsed = try loadConfig(&config_reader, init.io, path);
 
+    var connector = if (build_options.preview)
+        zgsld.Connector.Preview.init(.fromInit(&init), .{
+            .preview = .password_change,
+        })
+    else
+        zgsld.Connector.Zgsld.init(.fromInit(&init));
+    defer connector.deinit();
+
+    const connection = try connector.interface.connect(init.io);
     var greeter = try agetty.Greeter.init(
-        ctx.gpa,
-        ctx.ipc,
-        config.session.command,
-        config.session.type,
+        init.gpa,
+        connection,
+        parsed.session.command,
+        parsed.session.type,
     );
-    try greeter.run(ctx.io);
+    try greeter.run(init.io);
 }
 
-fn configure(ctx: Greeter.ConfigureContext) !void {
-    std.debug.assert(build_options.embed_daemon);
-
-    var config_reader = Config.Reader.init(ctx.gpa);
+fn daemonMain(init: std.process.Init) !void {
+    const path = try parseArgs(init.gpa, init.io, init.minimal.args);
+    var config_reader = Config.Reader.init(init.gpa);
     defer config_reader.deinit();
-    const parsed = try loadConfig(&config_reader, ctx.io, ctx.args);
+    const parsed = try loadConfig(&config_reader, init.io, path);
 
-    const arena_allocator = ctx.arena_allocator;
-
-    if (parsed.greeter.user) |user| {
-        ctx.config.greeter.user = try arena_allocator.dupe(u8, user);
-    }
-    if (parsed.session.service_name) |name| {
-        ctx.config.session.service_name = try arena_allocator.dupe(u8, name);
-    }
-    if (parsed.greeter.service_name) |name| {
-        ctx.config.greeter.service_name = try arena_allocator.dupe(u8, name);
-    }
+    var config: zgsld.Config = .{};
+    if (parsed.greeter.user) |user| config.greeter.user = user;
+    if (parsed.session.service_name) |name| config.session.service_name = name;
+    if (parsed.greeter.service_name) |name| config.greeter.service_name = name;
     if (build_options.x11_support) {
-        if (parsed.x11.command) |cmd| {
-            ctx.config.x11.command = try arena_allocator.dupe(u8, cmd);
-        }
+        if (parsed.x11.command) |cmd| config.x11.command = cmd;
         if (parsed.x11.startup_timeout_seconds) |timeout| {
-            ctx.config.x11.startup_timeout_seconds = timeout;
+            config.x11.startup_timeout_seconds = timeout;
         }
     }
-    ctx.config.vt = try zgsld.Config.Vt.parse(parsed.daemon.vt);
+    config.vt = try zgsld.Config.Vt.parse(parsed.daemon.vt);
+    try zgsld.runEmbedded(.fromInit(&init), .{ .config = config });
 }
 
-fn loadConfig(reader: *Config.Reader, io: std.Io, args: std.process.Args) !Config {
-    const path = try parseArgs(reader.arena.child_allocator, io, args);
+fn loadConfig(reader: *Config.Reader, io: std.Io, path: []const u8) !Config {
     if (build_options.preview) return .{ .session = .{ .type = .tty, .command = ":" } };
     return Config.load(reader, io, path) catch |err| {
         log.err("Failed to load configuration '{s}': {t}", .{ path, err });

@@ -59,15 +59,15 @@ pub const Greeter = struct {
         try issue.writeIssue(self.allocator, io, io_handles.stdout);
 
         while (true) {
-            while (!(try self.tryAuth(io_handles, hostname))) {}
+            while (!(try self.tryAuth(io, io_handles, hostname))) {}
 
-            try self.ipc_conn.writeEvent(&.{
+            try self.ipc_conn.writeEvent(io, &.{
                 .set_session_env = .{
                     .key = "XDG_SESSION_TYPE",
                     .value = @tagName(self.xdg_session_type),
                 },
             });
-            try self.ipc_conn.writeEvent(&.{
+            try self.ipc_conn.writeEvent(io, &.{
                 .start_session = .{
                     .session_type = switch (self.xdg_session_type) {
                         .x11 => .x11,
@@ -76,17 +76,15 @@ pub const Greeter = struct {
                     .command = .{ .session_cmd = self.session_cmd },
                 },
             });
-            try self.ipc_conn.transport.writer.flush();
 
-            var event_buf: [ipc.event_buf_size]u8 = undefined;
-            const event = try self.ipc_conn.readEvent(&event_buf);
+            var event_buf: [4096]u8 = undefined;
+            const event = try self.ipc_conn.readEvent(io, &event_buf);
             switch (event) {
                 .session_accepted => return,
                 .err => |info| {
                     std.log.err("Session rejected ({t}): {s}", .{ info.code, info.message });
-                    try self.ipc_conn.writeEvent(&.login_cancel);
-                    try self.ipc_conn.transport.writer.flush();
-                    const reply = try self.ipc_conn.readEvent(&event_buf);
+                    try self.ipc_conn.writeEvent(io, &.login_cancel);
+                    const reply = try self.ipc_conn.readEvent(io, &event_buf);
                     switch (reply) {
                         .login_cancelled => {},
                         else => return error.UnexpectedEvent,
@@ -97,43 +95,40 @@ pub const Greeter = struct {
         }
     }
 
-    fn tryAuth(self: *Greeter, io_handles: IoHandles, hostname: []const u8) !bool {
+    fn tryAuth(self: *Greeter, io: std.Io, io_handles: IoHandles, hostname: []const u8) !bool {
         const username_raw = try io_handles.prompt("{s} login: ", .{hostname});
         if (username_raw.len == 0) return false;
         const username_z = try self.allocator.dupeSentinel(u8, username_raw, 0);
         defer self.allocator.free(username_z);
 
-        try self.ipc_conn.writeEvent(&.{
-            .pam_start_auth = .{
+        try self.ipc_conn.writeEvent(io, &.{
+            .start_auth = .{
                 .user = username_z,
             },
         });
-        try self.ipc_conn.transport.writer.flush();
 
         const original_termios = self.termios;
         defer self.setTermios(original_termios) catch {};
 
-        var event_buf: [ipc.event_buf_size]u8 = undefined;
+        var event_buf: [4096]u8 = undefined;
         while (true) {
-            const event = try self.ipc_conn.readEvent(&event_buf);
+            const event = try self.ipc_conn.readEvent(io, &event_buf);
             switch (event) {
-                .pam_message => |info| {
+                .auth_message => |info| {
                     const prefix = if (info.is_error) "error: " else "";
                     try io_handles.stdout.print("\n{s}{s}\n", .{ prefix, info.message });
                     try io_handles.stdout.flush();
                 },
-                .pam_request => |req| {
+                .auth_prompt => |req| {
                     try self.setEcho(req.echo);
 
                     const user_input = try io_handles.prompt("{s}", .{req.message});
                     defer std.crypto.secureZero(u8, user_input);
-                    defer std.crypto.secureZero(u8, self.ipc_conn.transport.writer.buffer);
 
-                    const resp_event = ipc.Event{ .pam_response = user_input };
-                    try self.ipc_conn.writeEvent(&resp_event);
-                    try self.ipc_conn.transport.writer.flush();
+                    const resp_event = ipc.Event{ .auth_response = user_input };
+                    try self.ipc_conn.writeEvent(io, &resp_event);
                 },
-                .pam_auth_result => |result| {
+                .auth_result => |result| {
                     if (!result.ok) {
                         try io_handles.stdout.writeAll("\nLogin incorrect\n");
                     }

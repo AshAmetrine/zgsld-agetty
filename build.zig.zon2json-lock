@@ -9,10 +9,10 @@
     "url": "git+https://codeberg.org/ziglang/arocc?ref=zig-0.17.x#ffddc972f7a208bd6e254c27465407270fd8b60c",
     "hash": "sha256-JLgx0heTDZvOhnFQV8bMCO3gJBB2e7dlnEfstd2M99c="
   },
-  "zgsld-0.1.0-Q_79aiy6AgCeKpSUO8MxGmA4mXcoSAJ0dJQ4YSzcTHim": {
+  "zgsld-0.1.0-Q_79aqkNAwCdQ69wD_UNw4nIz2tVH3CAeEIKggDUTys9": {
     "name": "zgsld",
-    "url": "git+https://github.com/ashametrine/zgsld#019b01db1cc72d368d0069b4330814f31268e242",
-    "hash": "sha256-8qgxbR9ZMP9iF9Dz2yU8LdF6XoUBHu2niy5px7bAM2o="
+    "url": "git+https://github.com/AshAmetrine/zgsld#44931ea93ffc1c33d6a8e2b7d3caa8d8459782b5",
+    "hash": "sha256-kcNvsj9e4O3bXk4PMmRgWusE6dKV5RTE/okVr9tRhQw="
   },
   "clap-0.12.0-oBajB4XpAQCF1WRKnD5KOKPsnwwT_NNdAJ7Ww3irYJac": {
     "name": "clap",
@@ -38,5 +38,10 @@
     "name": "goose",
     "url": "git+https://github.com/luxluth/goose#d97a2cd849f8bfd9f07ad00fca896b677cc6ec50",
     "hash": "sha256-Tf3ZC999UYaaCwLT6W60v6kiDXEy+/xYPdRY+34le+M="
+  },
+  "zbor-0.23.1-kr-CoAFxBAAtf328wkXbR5wHuPrfwNPjYcxI-Y8SRlN8": {
+    "name": "zbor",
+    "url": "https://codeberg.org/AshAmetrine/zbor/archive/ad1695d778ee3379b1d05e7315c3285343ecfc23.tar.gz",
+    "hash": "sha256-C9Xv95ZonCSZ393Vpb4nVDQsOXc12AQAgLemzbYXKcA="
   }
 }
