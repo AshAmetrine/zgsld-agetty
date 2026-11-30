@@ -9,8 +9,8 @@
             .hash = "translate_c-2.0.1-Q_BUWmpOBwCIhy--up1q6cl3OlIQE86iJU8R-bZ01aPj",
         },
         .zgsld = .{
-            .url = "git+https://github.com/AshAmetrine/zgsld#44931ea93ffc1c33d6a8e2b7d3caa8d8459782b5",
-            .hash = "zgsld-0.1.0-Q_79aqkNAwCdQ69wD_UNw4nIz2tVH3CAeEIKggDUTys9",
+            .url = "git+https://github.com/AshAmetrine/zgsld#e1f5d98a6022ca64f691c00c091eb4eb96ce1d77",
+            .hash = "zgsld-0.1.0-Q_79alolAwAr236-wKV-vS9yX7nPjBSxPJoAXYj_Boir",
         },
         .clap = .{
             .url = "git+https://github.com/Hejsil/zig-clap#05faf3905e8548f5cc269a8836e154065e70128d",

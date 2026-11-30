@@ -48,6 +48,7 @@ fn daemonMain(init: std.process.Init) !void {
     var config: zgsld.Config = .{};
     if (parsed.greeter.user) |user| config.greeter.user = user;
     if (parsed.session.service_name) |name| config.session.service_name = name;
+    config.session.logout_command = parsed.session.logout_command;
     if (parsed.greeter.service_name) |name| config.greeter.service_name = name;
     if (build_options.x11_support) {
         if (parsed.x11.command) |cmd| config.x11.command = cmd;

@@ -24,6 +24,9 @@ let
         type = cfg.session.type;
         command = cfg.session.command;
         service_name = "zgsld-agetty";
+      }
+      // lib.optionalAttrs (cfg.session.logoutCommand != null) {
+        logout_command = cfg.session.logoutCommand;
       };
     }
     // lib.optionalAttrs (cfg.session.type == "x11" && x11Support) {
@@ -64,6 +67,12 @@ in
         type = lib.types.nonEmptyStr;
         example = lib.literalExpression ''"''${pkgs.sway}/bin/sway"'';
         description = "Session command to run after successful authentication.";
+      };
+
+      logoutCommand = lib.mkOption {
+        type = lib.types.nullOr lib.types.nonEmptyStr;
+        default = null;
+        description = "Command to run as the session user after the session ends.";
       };
 
       type = lib.mkOption {

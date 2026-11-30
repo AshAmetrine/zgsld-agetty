@@ -9,6 +9,7 @@ session: struct {
     type: SessionType = .tty,
     command: []const u8 = "",
     service_name: ?[:0]const u8 = null,
+    logout_command: ?[:0]const u8 = null,
 } = .{},
 greeter: struct {
     user: ?[:0]const u8 = null,
