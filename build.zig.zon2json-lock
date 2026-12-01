@@ -9,10 +9,10 @@
     "url": "git+https://codeberg.org/ziglang/arocc?ref=zig-0.17.x#ffddc972f7a208bd6e254c27465407270fd8b60c",
     "hash": "sha256-JLgx0heTDZvOhnFQV8bMCO3gJBB2e7dlnEfstd2M99c="
   },
-  "zgsld-0.1.0-Q_79aromAwBVtS71KIYDvFkR3LiuISV4RqVjRCPqbHgB": {
+  "zgsld-0.1.0-Q_79apolAwA1w6qphFNy-8WnNd1uKPcxwnQBbINdgTVI": {
     "name": "zgsld",
-    "url": "git+https://github.com/AshAmetrine/zgsld#623e6f37cb9bda685c95a349710f9ee9d70ba10c",
-    "hash": "sha256-Xzz/1ySyJaU5yS7ckn9f7r5tfgKbkam6xLRxO1l/wgE="
+    "url": "git+https://github.com/AshAmetrine/zgsld#f3278acf545945ca8c83f3f7341d01961dedb134",
+    "hash": "sha256-CfBavoF6XXLnh4kue/OeqnOdZxt1gcPlJltOcrTrdsA="
   },
   "clap-0.12.0-oBajB4XpAQCF1WRKnD5KOKPsnwwT_NNdAJ7Ww3irYJac": {
     "name": "clap",

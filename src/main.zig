@@ -45,7 +45,7 @@ fn daemonMain(init: std.process.Init) !void {
     defer config_reader.deinit();
     const parsed = try loadConfig(&config_reader, init.io, path);
 
-    var config: zgsld.Config = .{};
+    var config: zgsld.embedded.Config = .{};
     if (parsed.greeter.user) |user| config.greeter.user = user;
     if (parsed.session.service_name) |name| config.session.service_name = name;
     config.session.logout_command = parsed.session.logout_command;
@@ -56,8 +56,8 @@ fn daemonMain(init: std.process.Init) !void {
             config.x11.startup_timeout_seconds = timeout;
         }
     }
-    config.vt = try zgsld.Config.Vt.parse(parsed.daemon.vt);
-    try zgsld.runEmbedded(.fromInit(&init), .{ .config = config });
+    config.vt = try zgsld.embedded.Config.Vt.parse(parsed.daemon.vt);
+    try zgsld.embedded.run(.fromInit(&init), config);
 }
 
 fn loadConfig(reader: *Config.Reader, io: std.Io, path: []const u8) !Config {
