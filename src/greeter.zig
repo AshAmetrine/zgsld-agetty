@@ -68,13 +68,13 @@ pub const Greeter = struct {
                 },
             });
             try self.ipc_conn.writeEvent(io, &.{
-                .start_session = .{
+                .start_session = .{ .custom = .{
                     .session_type = switch (self.xdg_session_type) {
                         .x11 => .x11,
                         else => .command,
                     },
                     .command = .{ .session_cmd = self.session_cmd },
-                },
+                } },
             });
 
             var event_buf: [4096]u8 = undefined;
