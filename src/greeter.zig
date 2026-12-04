@@ -53,6 +53,7 @@ pub const Greeter = struct {
 
         var stdout_buf: [512]u8 = undefined;
         var stdin_buf: [512]u8 = undefined;
+        defer std.crypto.secureZero(u8, &stdin_buf);
         var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buf);
         var stdin_reader = std.Io.File.stdin().reader(io, &stdin_buf);
         const io_handles: IoHandles = .{
