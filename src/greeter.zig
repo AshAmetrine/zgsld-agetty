@@ -30,6 +30,16 @@ pub const Greeter = struct {
     }
 
     pub fn run(self: *Greeter, io: std.Io) !void {
+        const shell_command = if (self.session_cmd.len != 0)
+            try self.allocator.print("exec {s}", .{self.session_cmd})
+        else
+            null;
+        defer if (shell_command) |command| self.allocator.free(command);
+        const session_argv: []const []const u8 = if (shell_command) |command|
+            &.{ "/bin/sh", "-c", command }
+        else
+            &.{};
+
         const terminal_signals = TerminalSignals.init(self.termios);
         defer terminal_signals.deinit();
 
@@ -73,18 +83,19 @@ pub const Greeter = struct {
                         .x11 => .x11,
                         else => .command,
                     },
-                    .command = .{ .session_cmd = self.session_cmd },
+                    .argv = session_argv,
                 } },
             });
 
-            var event_buf: [4096]u8 = undefined;
-            const event = try self.ipc_conn.readEvent(io, &event_buf);
+            var arena: std.heap.ArenaAllocator = .init(self.allocator);
+            defer arena.deinit();
+            const event = try self.ipc_conn.readEvent(io, arena.allocator());
             switch (event) {
                 .session_accepted => return,
                 .err => |info| {
                     std.log.err("Session rejected ({t}): {s}", .{ info.code, info.message });
                     try self.ipc_conn.writeEvent(io, &.login_cancel);
-                    const reply = try self.ipc_conn.readEvent(io, &event_buf);
+                    const reply = try self.ipc_conn.readEvent(io, arena.allocator());
                     switch (reply) {
                         .login_cancelled => {},
                         else => return error.UnexpectedEvent,
@@ -110,9 +121,10 @@ pub const Greeter = struct {
         const original_termios = self.termios;
         defer self.setTermios(original_termios) catch {};
 
-        var event_buf: [4096]u8 = undefined;
         while (true) {
-            const event = try self.ipc_conn.readEvent(io, &event_buf);
+            var arena: std.heap.ArenaAllocator = .init(self.allocator);
+            defer arena.deinit();
+            const event = try self.ipc_conn.readEvent(io, arena.allocator());
             switch (event) {
                 .auth_message => |info| {
                     const prefix = if (info.is_error) "error: " else "";

@@ -50,8 +50,17 @@ fn daemonMain(init: std.process.Init) !void {
     if (parsed.session.service_name) |name| config.session.service_name = name;
     config.session.logout_command = parsed.session.logout_command;
     if (parsed.greeter.service_name) |name| config.greeter.service_name = name;
+    var x11_argv: [4][]const u8 = undefined;
     if (build_options.x11_support) {
-        if (parsed.x11.command) |cmd| config.x11.command = cmd;
+        if (parsed.x11.command orelse build_options.x11_cmd) |command| {
+            if (command.len == 0) {
+                config.x11.command = &.{};
+            } else {
+                const script = try init.arena.allocator().print("exec {s} \"$@\"", .{command});
+                x11_argv = .{ "/bin/sh", "-c", script, "zgsld-x11" };
+                config.x11.command = &x11_argv;
+            }
+        }
         if (parsed.x11.startup_timeout_seconds) |timeout| {
             config.x11.startup_timeout_seconds = timeout;
         }

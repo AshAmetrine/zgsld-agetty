@@ -11,7 +11,7 @@ pub fn build(b: *std.Build) !void {
     const embed_daemon = b.option(bool, "embed_daemon", "Build greeter with embedded daemon") orelse true;
     const preview = b.option(bool, "preview", "Preview build") orelse false;
     const x11_support = b.option(bool, "x11", "Enable X11 session support") orelse true;
-    const x11_cmd = b.option([]const u8, "x11_cmd", "X server command (default: /bin/X)") orelse "/bin/X";
+    const x11_cmd = b.option([]const u8, "x11_cmd", "X server command (default: /bin/X)");
 
     const translate_c = b.dependency("translate_c", .{});
     const translator: Translator = .init(translate_c, .{
@@ -25,7 +25,6 @@ pub fn build(b: *std.Build) !void {
         .optimize = optimize,
         .embed_daemon = embed_daemon,
         .x11 = x11_support,
-        .x11_cmd = x11_cmd,
     });
     const clap = b.dependency("clap", .{ .target = target, .optimize = optimize });
 
@@ -36,6 +35,7 @@ pub fn build(b: *std.Build) !void {
     build_options.addOption(bool, "embed_daemon", embed_daemon);
     build_options.addOption(bool, "preview", preview);
     build_options.addOption(bool, "x11_support", x11_support);
+    build_options.addOption(?[]const u8, "x11_cmd", x11_cmd);
     const build_options_mod = build_options.createModule();
 
     const exe = b.addExecutable(.{

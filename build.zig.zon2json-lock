@@ -9,25 +9,20 @@
     "url": "git+https://codeberg.org/ziglang/arocc?ref=zig-0.17.x#ffddc972f7a208bd6e254c27465407270fd8b60c",
     "hash": "sha256-JLgx0heTDZvOhnFQV8bMCO3gJBB2e7dlnEfstd2M99c="
   },
-  "zgsld-0.1.0-Q_79ath2AwAuOubi8by5PtjaA3SkK6eQ5Ay2z-Rvs-jh": {
+  "zgsld-0.1.0-Q_79akmeAwB-dhdiL4fFoCBDW36HBmCiX49kQgWRKdTZ": {
     "name": "zgsld",
-    "url": "git+https://github.com/AshAmetrine/zgsld#79ab67b2f14c93cb2217a554bcf6183763e3a3c6",
-    "hash": "sha256-3abV4Vg4tZEPnyYPgtt1azxuQs70G1XdCElSlgFpOJk="
+    "url": "git+https://github.com/AshAmetrine/zgsld#c663238c66d537b5371629b670738abf50da249c",
+    "hash": "sha256-a5BB2YBYwfbSgQJOBVNF+Ma2KXtAvMOyCUWxdoGQVhU="
   },
   "clap-0.12.0-oBajB4XpAQCF1WRKnD5KOKPsnwwT_NNdAJ7Ww3irYJac": {
     "name": "clap",
     "url": "git+https://github.com/Hejsil/zig-clap#05faf3905e8548f5cc269a8836e154065e70128d",
     "hash": "sha256-eSVoB23aJtVzauqSRqHwoaqL7/N253r9rrumqPqIuIo="
   },
-  "zigini-0.6.0-BSkB7UtYAADFPMY2JFpY0cb2ozdua0J4nARLZguCzrA8": {
-    "name": "zigini",
-    "url": "git+https://github.com/ashametrine/zigini#9d0a918c4d2f55bac05ddc9524fcaed7c2279d6c",
-    "hash": "sha256-LFVBew3BHF2SGahWNmYOqk2h/2EWmi9QKo5ghlyVGWA="
-  },
-  "ini-0.1.0-YCQ9YnsrAAAxl1kQHi95ths2vSkdPIJxzUg6e2Oo83w_": {
-    "name": "ini",
-    "url": "git+https://github.com/ziglibs/ini#10cfba648f709588ab2f8785f56641024c510df9",
-    "hash": "sha256-TtnGZjqT6ulpI6osAJ/LcAcC4brajEK3UqUuGcsacrI="
+  "toml-0.3.0-bV14BZeoAQAoEGgc6JzRDesbSETw5kcVEABQdwZzha8J": {
+    "name": "toml",
+    "url": "https://github.com/sam701/zig-toml/archive/9a208ed4793f7eed243194aa8e189265dd9e8f74.tar.gz",
+    "hash": "sha256-MU6ykfw8/nbct8oAqpNuig+vqqvNAAVGyLpyKMc6vH8="
   },
   "zig_pam-0.2.1--cHVhlRfAACBSPqUl7icb8Uxp7dbzuZiPWQNelNfi85_": {
     "name": "zig_pam",
@@ -43,5 +38,15 @@
     "name": "zbor",
     "url": "https://codeberg.org/AshAmetrine/zbor/archive/ad1695d778ee3379b1d05e7315c3285343ecfc23.tar.gz",
     "hash": "sha256-C9Xv95ZonCSZ393Vpb4nVDQsOXc12AQAgLemzbYXKcA="
+  },
+  "zigini-0.6.0-BSkB7UtYAADFPMY2JFpY0cb2ozdua0J4nARLZguCzrA8": {
+    "name": "zigini",
+    "url": "git+https://github.com/ashametrine/zigini#9d0a918c4d2f55bac05ddc9524fcaed7c2279d6c",
+    "hash": "sha256-LFVBew3BHF2SGahWNmYOqk2h/2EWmi9QKo5ghlyVGWA="
+  },
+  "ini-0.1.0-YCQ9YnsrAAAxl1kQHi95ths2vSkdPIJxzUg6e2Oo83w_": {
+    "name": "ini",
+    "url": "git+https://github.com/ziglibs/ini#10cfba648f709588ab2f8785f56641024c510df9",
+    "hash": "sha256-TtnGZjqT6ulpI6osAJ/LcAcC4brajEK3UqUuGcsacrI="
   }
 }
