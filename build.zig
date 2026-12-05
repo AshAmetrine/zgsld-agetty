@@ -57,6 +57,28 @@ pub fn build(b: *std.Build) !void {
 
     b.installArtifact(exe);
 
+    const man_pages = b.option(
+        enum { auto, enabled, disabled },
+        "man-pages",
+        "Generate and install the man page (default: auto)",
+    ) orelse .auto;
+    if (man_pages != .disabled) {
+        if (b.findProgram(.{ .names = &.{"scdoc"} })) |program| {
+            const man_section = if (embed_daemon) "8" else "1";
+            const man_name = b.fmt("{s}.{s}", .{ exe.name, man_section });
+            const scdoc = b.addSystemCommand(&.{program});
+            scdoc.setStdIn(.{ .lazy_path = b.path(b.fmt("man/{s}.scd", .{man_name})) });
+            const man = b.addInstallFile(
+                scdoc.captureStdOut(.{ .basename = man_name }),
+                b.fmt("share/man/man{s}/{s}", .{ man_section, man_name }),
+            );
+            b.getInstallStep().dependOn(&man.step);
+        } else if (man_pages == .enabled) {
+            const fail = b.addFail("scdoc is required when -Dman-pages=enabled");
+            b.getInstallStep().dependOn(&fail.step);
+        }
+    }
+
     const run_step = b.step("run", "Run the app");
 
     const run_cmd = b.addRunArtifact(exe);

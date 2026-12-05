@@ -104,6 +104,7 @@
             name = "zgsld-agetty-devshell";
             nativeBuildInputs = with pkgs; [
               linux-pam
+              scdoc
               (treefmtFor system).config.build.wrapper
             ];
           };

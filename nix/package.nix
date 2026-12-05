@@ -4,6 +4,7 @@
   zigPackage,
   autoPatchelfHook,
   linux-pam,
+  scdoc,
   versionCheckHook,
   embed-daemon ? true,
   x11Support ? true,
@@ -14,11 +15,15 @@ zigPackage {
   version = "0.1.0";
 
   src = lib.cleanSource ../.;
-  nativeBuildInputs = [ autoPatchelfHook ];
+  nativeBuildInputs = [
+    autoPatchelfHook
+    scdoc
+  ];
   buildInputs = lib.optional embed-daemon linux-pam;
 
   zigBuildFlags = [
     "--release=safe"
+    "-Dman-pages=enabled"
     "-Dembed_daemon=${lib.boolToString embed-daemon}"
     "-Dx11=${lib.boolToString x11Support}"
   ];
