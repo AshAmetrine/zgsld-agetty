@@ -107,12 +107,7 @@ fn parseArgs(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args) !
     }
 
     if (res.args.version != 0) {
-        var stderr_buf: [1024]u8 = undefined;
-        var stderr_writer = std.Io.File.stderr().writer(io, &stderr_buf);
-        const stderr = &stderr_writer.interface;
-
-        try stderr.writeAll("zgsld-agetty version " ++ build_options.version ++ "\n");
-        try stderr.flush();
+        try std.Io.File.stderr().writeStreamingAll(io, "zgsld-agetty " ++ build_options.version ++ "\n");
         std.process.exit(0);
     }
 
