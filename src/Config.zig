@@ -5,12 +5,17 @@ const Config = @This();
 pub const SessionType = enum { x11, wayland, tty };
 pub const Reader = zigini.Ini(Config);
 
-session: struct {
+pub const Session = struct {
     type: SessionType = .tty,
     command: []const u8 = "",
+    desktop: ?[]const u8 = null,
+    wayland_dir: ?[]const u8 = null,
+    x11_dir: ?[]const u8 = null,
     service_name: ?[:0]const u8 = null,
     logout_command: ?[:0]const u8 = null,
-} = .{},
+};
+
+session: Session = .{},
 greeter: struct {
     user: ?[:0]const u8 = null,
     service_name: ?[:0]const u8 = null,

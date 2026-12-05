@@ -33,8 +33,7 @@ fn greeterMain(init: std.process.Init) !void {
     var greeter = try agetty.Greeter.init(
         init.gpa,
         connection,
-        parsed.session.command,
-        parsed.session.type,
+        parsed.session,
     );
     try greeter.run(init.io);
 }
@@ -50,6 +49,13 @@ fn daemonMain(init: std.process.Init) !void {
     if (parsed.session.service_name) |name| config.session.service_name = name;
     config.session.logout_command = parsed.session.logout_command;
     if (parsed.greeter.service_name) |name| config.greeter.service_name = name;
+    const session_dirs: []const zgsld.embedded.Config.SessionDir = &.{
+        .{ .path = parsed.session.wayland_dir orelse "", .kind = .wayland },
+        .{ .path = parsed.session.x11_dir orelse "", .kind = .x11 },
+    };
+    if (parsed.session.wayland_dir != null or parsed.session.x11_dir != null) {
+        config.session.session_dirs = session_dirs;
+    }
     var x11_argv: [4][]const u8 = undefined;
     if (build_options.x11_support) {
         if (parsed.x11.command orelse build_options.x11_cmd) |command| {

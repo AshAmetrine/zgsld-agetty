@@ -5,33 +5,37 @@ const zgsld = @import("zgsld-greeter");
 const ipc = zgsld.ipc;
 const issue = @import("issue.zig");
 
-pub const XdgSessionType = @import("Config.zig").SessionType;
+const Config = @import("Config.zig");
 
 pub const Greeter = struct {
     allocator: std.mem.Allocator,
     ipc_conn: *ipc.Connection,
-    session_cmd: []const u8,
-    xdg_session_type: XdgSessionType,
+    session: Config.Session,
     termios: c.struct_termios,
 
     pub fn init(
         allocator: std.mem.Allocator,
         ipc_conn: *ipc.Connection,
-        session_cmd: []const u8,
-        xdg_session_type: XdgSessionType,
+        session: Config.Session,
     ) !Greeter {
         return .{
             .allocator = allocator,
             .ipc_conn = ipc_conn,
-            .session_cmd = session_cmd,
-            .xdg_session_type = xdg_session_type,
+            .session = session,
             .termios = try tcgetattr(std.posix.STDIN_FILENO),
         };
     }
 
     pub fn run(self: *Greeter, io: std.Io) !void {
-        const shell_command = if (self.session_cmd.len != 0)
-            try self.allocator.print("exec {s}", .{self.session_cmd})
+        const capabilities = self.ipc_conn.capabilities;
+        const desktop = if (capabilities.desktop_sessions) self.session.desktop else null;
+        if (desktop == null and (!capabilities.custom_commands or self.session.command.len == 0)) {
+            std.log.err("No configured session is supported by the daemon", .{});
+            return error.NoSupportedSession;
+        }
+
+        const shell_command = if (desktop == null)
+            try self.allocator.print("exec {s}", .{self.session.command})
         else
             null;
         defer if (shell_command) |command| self.allocator.free(command);
@@ -39,6 +43,13 @@ pub const Greeter = struct {
             &.{ "/bin/sh", "-c", command }
         else
             &.{};
+        const request: ipc.SessionRequest = if (desktop) |id|
+            .{ .desktop = id }
+        else
+            .{ .custom = .{
+                .session_type = if (self.session.type == .x11) .x11 else .command,
+                .argv = session_argv,
+            } };
 
         const terminal_signals = TerminalSignals.init(self.termios);
         defer terminal_signals.deinit();
@@ -72,21 +83,15 @@ pub const Greeter = struct {
         while (true) {
             while (!(try self.tryAuth(io, io_handles, hostname))) {}
 
-            try self.ipc_conn.writeEvent(io, &.{
-                .set_session_env = .{
-                    .key = "XDG_SESSION_TYPE",
-                    .value = @tagName(self.xdg_session_type),
-                },
-            });
-            try self.ipc_conn.writeEvent(io, &.{
-                .start_session = .{ .custom = .{
-                    .session_type = switch (self.xdg_session_type) {
-                        .x11 => .x11,
-                        else => .command,
+            if (request == .custom) {
+                try self.ipc_conn.writeEvent(io, &.{
+                    .set_session_env = .{
+                        .key = "XDG_SESSION_TYPE",
+                        .value = @tagName(self.session.type),
                     },
-                    .argv = session_argv,
-                } },
-            });
+                });
+            }
+            try self.ipc_conn.writeEvent(io, &.{ .start_session = request });
 
             var arena: std.heap.ArenaAllocator = .init(self.allocator);
             defer arena.deinit();
