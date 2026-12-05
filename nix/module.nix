@@ -19,20 +19,11 @@ let
   x11Command = lib.concatStringsSep " " ([ (lib.escapeShellArg xserver.xserverBin) ] ++ x11Args);
   configFile = (pkgs.formats.ini { }).generate "zgsld-agetty.ini" (
     {
-      daemon.vt = toString cfg.vt;
-      greeter = {
-        user = cfg.greeterUser;
-        service_name = "zgsld-agetty-greeter";
-      };
-      session = {
-        service_name = "zgsld-agetty";
-      }
-      // lib.optionalAttrs (cfg.session.command != null) {
-        command = cfg.session.command;
-        type = cfg.session.type;
+      daemon = {
+        vt = toString cfg.vt;
+        session_service_name = "zgsld-agetty";
       }
       // lib.optionalAttrs desktopSession {
-        desktop = cfg.session.desktop;
         wayland_dir = "${desktops}/share/wayland-sessions";
       }
       // lib.optionalAttrs (desktopSession && x11Desktops) {
@@ -41,6 +32,18 @@ let
       // lib.optionalAttrs (cfg.session.logoutCommand != null) {
         logout_command = cfg.session.logoutCommand;
       };
+      greeter = {
+        user = cfg.greeterUser;
+        service_name = "zgsld-agetty-greeter";
+      };
+      session =
+        lib.optionalAttrs (cfg.session.command != null) {
+          command = cfg.session.command;
+          type = cfg.session.type;
+        }
+        // lib.optionalAttrs desktopSession {
+          desktop = cfg.session.desktop;
+        };
     }
     // lib.optionalAttrs ((commandUsesX11 && x11Support) || (desktopSession && x11Desktops)) {
       x11.command = x11Command;

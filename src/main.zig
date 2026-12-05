@@ -46,14 +46,14 @@ fn daemonMain(init: std.process.Init) !void {
 
     var config: zgsld.embedded.Config = .{};
     if (parsed.greeter.user) |user| config.greeter.user = user;
-    if (parsed.session.service_name) |name| config.session.service_name = name;
-    config.session.logout_command = parsed.session.logout_command;
+    if (parsed.daemon.session_service_name) |name| config.session.service_name = name;
+    config.session.logout_command = parsed.daemon.logout_command;
     if (parsed.greeter.service_name) |name| config.greeter.service_name = name;
     const session_dirs: []const zgsld.embedded.Config.SessionDir = &.{
-        .{ .path = parsed.session.wayland_dir orelse "", .kind = .wayland },
-        .{ .path = parsed.session.x11_dir orelse "", .kind = .x11 },
+        .{ .path = parsed.daemon.wayland_dir orelse "", .kind = .wayland },
+        .{ .path = parsed.daemon.x11_dir orelse "", .kind = .x11 },
     };
-    if (parsed.session.wayland_dir != null or parsed.session.x11_dir != null) {
+    if (parsed.daemon.wayland_dir != null or parsed.daemon.x11_dir != null) {
         config.session.session_dirs = session_dirs;
     }
     var x11_argv: [4][]const u8 = undefined;
