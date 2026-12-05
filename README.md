@@ -1,6 +1,6 @@
 # ZGSLD AGETTY
 
-A small and simple terminal greeter for [zgsld](https://github.com/AshAmetrine/zgsld) with a familiar login prompt based on `agetty` and `/bin/login`.
+A small and simple terminal greeter for [zgsld](https://github.com/AshAmetrine/zgsld) with a familiar login prompt inspired by `agetty` and `/bin/login`.
 
 ## Preview
 
