@@ -67,7 +67,7 @@ in
     };
 
     x11.startupTimeoutSeconds = lib.mkOption {
-      type = lib.types.ints.between 1 4294967295;
+      type = lib.types.ints.between 1 65535;
       default = 10;
       description = "Maximum time in seconds to wait for the X server to become ready.";
     };

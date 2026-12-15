@@ -29,7 +29,11 @@ pub const Greeter = struct {
     pub fn run(self: *Greeter, io: std.Io) !void {
         const capabilities = self.ipc_conn.capabilities;
         const desktop = if (capabilities.desktop_sessions) self.session.desktop else null;
-        if (desktop == null and (!capabilities.custom_commands or self.session.command.len == 0)) {
+        const supports_command = if (capabilities.custom_sessions) |custom|
+            self.session.type != .x11 or custom.x11
+        else
+            false;
+        if (desktop == null and (!supports_command or self.session.command.len == 0)) {
             std.log.err("No configured session is supported by the daemon", .{});
             return error.NoSupportedSession;
         }
@@ -147,10 +151,9 @@ pub const Greeter = struct {
                     try self.ipc_conn.writeEvent(io, &resp_event);
                 },
                 .auth_result => |result| {
-                    if (!result.ok) {
-                        try io_handles.stdout.writeAll("\nLogin incorrect\n");
-                    }
-                    return result.ok;
+                    if (result == .success) return true;
+                    try io_handles.stdout.writeAll("\nLogin incorrect\n");
+                    return false;
                 },
                 else => return error.UnexpectedEvent,
             }

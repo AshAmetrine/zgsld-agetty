@@ -25,7 +25,7 @@ daemon: struct {
 } = .{},
 x11: struct {
     command: ?[]const u8 = null,
-    startup_timeout_seconds: ?u32 = null,
+    startup_timeout_seconds: ?u16 = null,
 } = .{},
 
 pub fn load(reader: *Reader, io: std.Io, path: []const u8) !Config {
