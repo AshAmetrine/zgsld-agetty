@@ -123,9 +123,7 @@ pub const Greeter = struct {
         defer self.allocator.free(username_z);
 
         try self.ipc_conn.writeEvent(io, &.{
-            .start_auth = .{
-                .user = username_z,
-            },
+            .start_auth = .{ .user = .{ .user = username_z } },
         });
 
         const original_termios = self.termios;
