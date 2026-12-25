@@ -12,7 +12,7 @@
 
 zigPackage {
   pname = if embed-daemon then "zgsld-agetty" else "zgsld-agetty-greeter";
-  version = "0.1.0";
+  version = "0.1.1";
 
   src = lib.cleanSource ../.;
   nativeBuildInputs = [
